@@ -1,0 +1,34 @@
+# Data and models stay out of git
+data/*
+!data/.gitkeep
+models/
+*.wav
+*.mp3
+*.flac
+*.ogg
+*.pt
+*.pth
+*.onnx
+*.h5
+*.safetensors
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Secrets
+.env
+.env.*
