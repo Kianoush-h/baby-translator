@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Baby Translator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app">
+    <header class="top">
+      <h1>Baby Translator</h1>
+      <p class="sub">Listens to your baby and tells you what the cry probably means.</p>
+    </header>
+
+    <section class="controls">
+      <button id="start" class="primary">Start listening</button>
+      <button id="stop" class="secondary" disabled>Stop</button>
+      <span id="status" class="status">Microphone off</span>
+    </section>
+
+    <section class="cards" aria-live="polite">
+      <article class="card" id="card-cry">
+        <h2>Crying</h2>
+        <p class="value" id="crying">No</p>
+        <p class="hint" id="cry-hint">Waiting for sound</p>
+      </article>
+      <article class="card" id="card-need">
+        <h2>Need</h2>
+        <p class="value" id="need">—</p>
+        <p class="hint" id="need-hint">Shown while a cry is detected</p>
+      </article>
+      <article class="card" id="card-mood">
+        <h2>Mood</h2>
+        <p class="value" id="mood">Calm</p>
+        <p class="hint">Over the last 30 seconds</p>
+      </article>
+      <article class="card" id="card-stress">
+        <h2>Stress</h2>
+        <p class="value"><span id="stress">0</span><span class="unit">/100</span></p>
+        <div class="bar"><div id="stress-bar" class="fill"></div></div>
+      </article>
+    </section>
+
+    <section class="history">
+      <h2>Last 30 seconds</h2>
+      <canvas id="chart" width="900" height="120" role="img" aria-label="Cry probability and stress over the last 30 seconds"></canvas>
+      <ul class="legend">
+        <li><span class="swatch cry"></span>Cry probability</li>
+        <li><span class="swatch stress"></span>Stress</li>
+      </ul>
+    </section>
+
+    <section class="details">
+      <h2>Details</h2>
+      <table>
+        <tbody>
+          <tr><th>Sound level</th><td id="level">—</td></tr>
+          <tr><th>Pitch</th><td id="pitch">—</td></tr>
+          <tr><th>Reason scores</th><td id="dist">—</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <footer class="foot">
+      <p>Audio is analysed live and is not stored. This is an early research build, not medical advice.</p>
+    </footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

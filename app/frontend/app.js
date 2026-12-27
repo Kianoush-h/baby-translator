@@ -1,0 +1,127 @@
+// Browser client: microphone -> 1 s windows at 16 kHz -> WebSocket -> live cards.
+const TARGET_RATE = 16000;
+const HISTORY = 30;
+
+const el = (id) => document.getElementById(id);
+const ui = {
+  start: el("start"), stop: el("stop"), status: el("status"),
+  crying: el("crying"), cryHint: el("cry-hint"), cardCry: el("card-cry"),
+  need: el("need"), needHint: el("need-hint"),
+  mood: el("mood"), stress: el("stress"), stressBar: el("stress-bar"),
+  level: el("level"), pitch: el("pitch"), dist: el("dist"),
+  chart: el("chart"),
+};
+
+let audioContext, stream, socket, workletNode;
+const history = [];
+
+ui.start.addEventListener("click", start);
+ui.stop.addEventListener("click", stop);
+
+async function start() {
+  ui.start.disabled = true;
+  setStatus("Asking for the microphone…");
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (err) {
+    setStatus("Microphone access was refused.");
+    ui.start.disabled = false;
+    return;
+  }
+  audioContext = new AudioContext({ sampleRate: TARGET_RATE });
+  await audioContext.audioWorklet.addModule("worklet.js");
+  const source = audioContext.createMediaStreamSource(stream);
+  workletNode = new AudioWorkletNode(audioContext, "window-collector");
+  source.connect(workletNode);
+
+  socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+  socket.binaryType = "arraybuffer";
+  socket.onopen = () => setStatus(`Listening at ${audioContext.sampleRate} Hz`);
+  socket.onmessage = (event) => render(JSON.parse(event.data));
+  socket.onclose = () => { if (stream) setStatus("Connection closed."); };
+  socket.onerror = () => setStatus("Could not reach the analysis server.");
+
+  workletNode.port.onmessage = (event) => {
+    const samples = event.data;
+    if (socket.readyState !== WebSocket.OPEN) return;
+    const resampled = audioContext.sampleRate === TARGET_RATE ? samples : resample(samples, audioContext.sampleRate, TARGET_RATE);
+    socket.send(resampled.buffer);
+  };
+  ui.stop.disabled = false;
+}
+
+function stop() {
+  if (workletNode) workletNode.disconnect();
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  if (audioContext) audioContext.close();
+  if (socket) socket.close();
+  stream = audioContext = socket = workletNode = null;
+  ui.stop.disabled = true;
+  ui.start.disabled = false;
+  setStatus("Microphone off");
+}
+
+function resample(samples, from, to) {
+  const ratio = from / to;
+  const out = new Float32Array(Math.floor(samples.length / ratio));
+  for (let i = 0; i < out.length; i++) {
+    const pos = i * ratio;
+    const lo = Math.floor(pos);
+    const hi = Math.min(lo + 1, samples.length - 1);
+    out[i] = samples[lo] + (samples[hi] - samples[lo]) * (pos - lo);
+  }
+  return out;
+}
+
+function render(a) {
+  ui.crying.textContent = a.crying ? "Yes" : "No";
+  ui.cryHint.textContent = `Confidence ${Math.round(a.cry_prob * 100)}%`;
+  ui.cardCry.classList.toggle("active", a.crying);
+  if (a.crying && a.need) {
+    ui.need.textContent = label(a.need);
+    ui.needHint.textContent = `Confidence ${Math.round(a.need_conf * 100)}%`;
+  } else if (a.crying) {
+    ui.need.textContent = "Not sure yet";
+    ui.needHint.textContent = "Listening for a clearer cry";
+  } else {
+    ui.need.textContent = "—";
+    ui.needHint.textContent = "Shown while a cry is detected";
+  }
+  ui.mood.textContent = label(a.mood);
+  ui.stress.textContent = a.stress;
+  ui.stressBar.style.width = `${a.stress}%`;
+  ui.level.textContent = `${a.level_db} dBFS`;
+  ui.pitch.textContent = a.f0_hz ? `${a.f0_hz} Hz` : "—";
+  ui.dist.textContent = Object.keys(a.need_dist).length
+    ? Object.entries(a.need_dist).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${label(k)} ${Math.round(v * 100)}%`).join(" · ")
+    : "—";
+  history.push({ cry: a.cry_prob, stress: a.stress / 100 });
+  if (history.length > HISTORY) history.shift();
+  drawChart();
+}
+
+function drawChart() {
+  const ctx = ui.chart.getContext("2d");
+  const { width, height } = ui.chart;
+  ctx.clearRect(0, 0, width, height);
+  ctx.strokeStyle = "#e4ded4";
+  ctx.beginPath(); ctx.moveTo(0, height / 2); ctx.lineTo(width, height / 2); ctx.stroke();
+  const step = width / (HISTORY - 1);
+  const line = (key, colour) => {
+    ctx.strokeStyle = colour; ctx.lineWidth = 2; ctx.beginPath();
+    history.forEach((p, i) => {
+      const x = width - (history.length - 1 - i) * step;
+      const y = height - 4 - p[key] * (height - 8);
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  };
+  line("cry", "#c2410c");
+  line("stress", "#7c3aed");
+}
+
+function label(key) {
+  return key ? key.charAt(0).toUpperCase() + key.slice(1) : "—";
+}
+
+function setStatus(text) { ui.status.textContent = text; }
