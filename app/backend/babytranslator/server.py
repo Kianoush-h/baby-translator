@@ -2,7 +2,9 @@
 
 Protocol
 - The client connects to /ws and sends binary frames: little-endian float32 PCM,
-  mono, 16 kHz, one second per frame (at most MAX_FRAME_S seconds).
+  mono, 16 kHz, one second per frame (at most MAX_FRAME_S seconds). A text
+  frame "format int16" switches the connection to little-endian int16 samples
+  (half the bytes; what the phone sends); "format float32" switches back.
 - The server answers each analysed frame with one JSON object (see
   pipeline.Analysis) plus "episode": the open cry episode (id, seconds) or
   null. When frames arrive faster than they can be analysed the newest one is
@@ -57,6 +59,7 @@ log = logging.getLogger("babytranslator")
 SAMPLE_RATE = 16000
 MAX_FRAME_S = 10                      # longest audio frame accepted
 MAX_FRAME_BYTES = MAX_FRAME_S * SAMPLE_RATE * 4
+FORMATS = {"float32": ("<f4", 4), "int16": ("<i2", 2)}   # sample dtype and width per `format` frame
 MAX_SKIPPED = 5                       # stale windows still fed to the history when behind
 FEEDBACK_INTERVAL_S = 5.0             # one confirmation per connection per 5 s
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
@@ -180,6 +183,21 @@ class Session:
         self.wake = asyncio.Event()
         self.send_lock = asyncio.Lock()
         self.last_feedback = -1e9
+        self.format = "float32"
+
+    def decode(self, data: bytes) -> np.ndarray | str:
+        """Samples in [-1, 1] as float32, or the error code when the frame is malformed."""
+        dtype, width = FORMATS[self.format]
+        if len(data) > MAX_FRAME_S * SAMPLE_RATE * width:
+            return "frame_too_long"
+        if len(data) % width:
+            return "bad_frame"
+        audio = np.frombuffer(data, dtype=dtype)
+        if width == 2:
+            return audio.astype(np.float32) / 32768.0
+        if not np.all(np.isfinite(audio)):
+            audio = np.nan_to_num(audio, nan=0.0, posinf=1.0, neginf=-1.0)
+        return np.clip(audio, -1.0, 1.0)
 
     def reset(self) -> None:
         self.tracker.flush()
@@ -252,20 +270,15 @@ async def analyse(ws: WebSocket) -> None:
             data = message.get("bytes")
             if not data:
                 continue
-            if len(data) > MAX_FRAME_BYTES:
-                await _send(ws, session, {"error": "frame_too_long",
-                                          "message": f"Audio frames are capped at {MAX_FRAME_S} s"})
+            audio = session.decode(data)
+            if isinstance(audio, str):
+                message = (f"Audio frames are capped at {MAX_FRAME_S} s" if audio == "frame_too_long"
+                           else f"Expected little-endian {session.format} samples")
+                await _send(ws, session, {"error": audio, "message": message})
                 continue
-            if len(data) % 4:
-                await _send(ws, session, {"error": "bad_frame",
-                                          "message": "Expected little-endian float32 samples"})
-                continue
-            audio = np.frombuffer(data, dtype="<f4")
             if audio.size < SAMPLE_RATE // 4:
                 continue
-            if not np.all(np.isfinite(audio)):
-                audio = np.nan_to_num(audio, nan=0.0, posinf=1.0, neginf=-1.0)
-            session.push(np.clip(audio, -1.0, 1.0))
+            session.push(audio)
     except WebSocketDisconnect:
         pass
     finally:
@@ -276,6 +289,12 @@ async def analyse(ws: WebSocket) -> None:
 async def _handle_text(ws: WebSocket, session: Session, text: str) -> None:
     if text == "reset":
         session.reset()
+    elif text.startswith("format "):
+        wanted = text[7:].strip()
+        if wanted in FORMATS:
+            session.format = wanted
+        else:
+            await _send(ws, session, {"error": "bad_format", "message": "Formats: " + ", ".join(FORMATS)})
     elif text.startswith("context "):
         try:
             data = json.loads(text[8:])

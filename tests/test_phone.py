@@ -3,9 +3,11 @@
 import json
 import re
 
+import numpy as np
 from fastapi.testclient import TestClient
 
-from babytranslator.server import FRONTEND, app
+from babytranslator.server import FRONTEND, SAMPLE_RATE, app
+from test_pipeline import cry_like, silence
 
 client = TestClient(app)
 
@@ -54,3 +56,52 @@ def test_icons_are_png_of_the_declared_size():
         assert data[:8] == b"\x89PNG\r\n\x1a\n"
         width, height = struct.unpack(">II", data[16:24])
         assert (width, height) == (size, size)
+
+
+def as_int16(audio: np.ndarray) -> bytes:
+    return np.clip(np.round(audio * 32767), -32768, 32767).astype("<i2").tobytes()
+
+
+def test_int16_frames_give_the_same_analysis_as_float32():
+    windows = [cry_like(f0=f) for f in (420.0, 450.0, 480.0, 440.0)]
+    floats, ints = [], []
+    with client.websocket_connect("/ws") as ws:
+        for w in windows:                                   # one at a time: a queued window would be skipped
+            ws.send_bytes(w.astype("<f4").tobytes())
+            floats.append(ws.receive_json())
+    with client.websocket_connect("/ws") as ws:
+        ws.send_text("format int16")
+        for w in windows:
+            ws.send_bytes(as_int16(w))
+            ints.append(ws.receive_json())
+    for a, b in zip(floats, ints):
+        assert a["crying"] == b["crying"] and a["t"] == b["t"]
+        assert abs(a["cry_prob"] - b["cry_prob"]) < 0.02
+        assert abs(a["level_db"] - b["level_db"]) < 0.1
+        assert abs(a["stress"] - b["stress"]) <= 1
+
+
+def test_int16_frame_rules_odd_bytes_length_cap_and_switching_back():
+    with client.websocket_connect("/ws") as ws:
+        ws.send_text("format int16")
+        ws.send_bytes(as_int16(cry_like())[:-1])
+        assert ws.receive_json()["error"] == "bad_frame"
+        ws.send_bytes(b"\0" * (10 * SAMPLE_RATE * 2 + 2))
+        assert ws.receive_json()["error"] == "frame_too_long"
+        ws.send_bytes(as_int16(cry_like(2.0)))                     # a 2 s frame, as the phone sends when quiet
+        assert ws.receive_json()["t"] == 2.0
+        ws.send_text("format float32")
+        ws.send_bytes(silence().astype("<f4").tobytes())
+        assert ws.receive_json()["t"] == 3.0
+        ws.send_text("format mp3")
+        assert ws.receive_json()["error"] == "bad_format"
+
+
+def test_two_second_frames_count_as_two_seconds_of_history():
+    with client.websocket_connect("/ws") as ws:
+        ws.send_text("format int16")
+        ws.send_bytes(as_int16(np.concatenate([silence(), silence()])))
+        first = ws.receive_json()
+        ws.send_bytes(as_int16(cry_like()))
+        second = ws.receive_json()
+    assert first["t"] == 2.0 and second["t"] == 3.0
