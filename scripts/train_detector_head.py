@@ -13,6 +13,12 @@ recall at least 0.80, hoyyu1 false positives at most 3 percent per source,
 ESC-50 false positives at most 2 percent. The head is written to --out either
 way; the detector loads it only when metrics.json says "ships": true.
 
+Superseded in round 2 by scripts/detector_round2.py, which adds FSD50K animal
+and outdoor negatives and is what builds the shipped head; a bundle written
+here is not loaded by the detector (its features key differs), so the round-1
+numbers in research/detection-eval.md can still be reproduced without
+changing the app.
+
 Usage (after eval_detector.py clips and external have filled data/eval/detector):
   python -X utf8 scripts/train_detector_head.py --cache data/eval/detector --out models/detector
 """
