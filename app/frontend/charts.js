@@ -553,7 +553,7 @@
       options: Object.assign(base(firstDraw), {
         interaction: { mode: "index", intersect: false },
         scales: {
-          x: Object.assign(scaleColours(), { grid: { display: false } }),
+          x: Object.assign(scaleColours(), { grid: { display: false }, ticks: { color: T.fg2, font: { size: 16 }, autoSkip: false, maxRotation: 0 } }),
           y: Object.assign(scaleColours(), { beginAtZero: true, suggestedMax: 1, ticks: { precision: 0, color: T.fg2, font: { size: 16 }, maxTicksLimit: 4 }, title: { display: true, text: "cries", color: T.fg2, font: { size: 16 } } }),
           minutes: Object.assign(scaleColours(), { position: "right", beginAtZero: true, suggestedMax: 1, grid: { drawOnChartArea: false }, ticks: { color: T.fg2, font: { size: 16 }, maxTicksLimit: 4 }, title: { display: true, text: "min", color: T.fg2, font: { size: 16 } } }),
         },
