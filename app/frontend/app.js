@@ -144,7 +144,9 @@ function drawChart() {
   const ctx = ui.chart.getContext("2d");
   const { width, height } = ui.chart;
   ctx.clearRect(0, 0, width, height);
-  ctx.strokeStyle = "#e4ded4";
+  const theme = getComputedStyle(document.documentElement);   // follows light and dark mode
+  const colour = (name) => theme.getPropertyValue(name).trim();
+  ctx.strokeStyle = colour("--line");
   ctx.beginPath(); ctx.moveTo(0, height / 2); ctx.lineTo(width, height / 2); ctx.stroke();
   const step = width / (HISTORY - 1);
   const line = (key, colour) => {
@@ -156,8 +158,8 @@ function drawChart() {
     });
     ctx.stroke();
   };
-  line("cry", "#c2410c");
-  line("stress", "#7c3aed");
+  line("cry", colour("--cry"));
+  line("stress", colour("--stress"));
 }
 
 function learningText(l) {
