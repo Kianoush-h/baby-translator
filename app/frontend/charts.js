@@ -340,13 +340,16 @@
     const hours = today ? today.hours : [];
     const total = hours.reduce((s, h) => s + h.count, 0);
     const nowH = Math.min(23, Math.floor(nowHour()));
+    // The bars count cries, so a few short cries make a whole bar and not a sliver of a minute; the
+    // minutes stay in the tooltip and in the caption's busiest hour.
     if (!total) {
-      setCaption(m, "Nothing yet. Each bar is one hour.");
-      setEmpty(m, "Nothing yet. Each bar is one hour.");
+      setCaption(m, "Nothing yet. Each bar counts the cries in one hour.");
+      setEmpty(m, "Nothing yet. Each bar counts the cries in one hour.");
     } else {
       setEmpty(m, "");
-      const top = hours.reduce((a, b) => (b.minutes > a.minutes ? b : a), hours[0]);
-      setCaption(m, `Most crying between ${hourLabel(top.hour)} and ${hourLabel((top.hour + 1) % 24)}: ${plural(top.count, "cry", "cries")}, ${minutes(top.minutes)} min. Each bar is one hour.`);
+      const top = hours.reduce((a, b) => (b.count > a.count || (b.count === a.count && b.minutes > a.minutes) ? b : a), hours[0]);
+      const mins = hours.reduce((s, h) => s + Number(h.minutes || 0), 0);
+      setCaption(m, `${plural(total, "cry", "cries")} today, ${minutes(mins)} min in all; most between ${hourLabel(top.hour)} and ${hourLabel((top.hour + 1) % 24)}: ${plural(top.count, "cry", "cries")}, ${minutes(top.minutes)} min. Each bar counts the cries in one hour; the minutes are in the tooltip.`);
     }
     if (!ChartJS) return;
     const labels = Array.from({ length: 24 }, (_, h) => hourLabel(h));
@@ -355,7 +358,7 @@
       data: {
         labels,
         datasets: [{
-          label: "minutes", data: hours.map((h) => h.minutes),
+          label: "cries", data: hours.map((h) => h.count),
           backgroundColor: hours.map((h) => (h.mood ? moodColour(h.mood) : T.primary)),
           borderColor: T.primary, borderWidth: hours.map((h) => (h.hour === nowH ? 2 : 0)), borderSkipped: false, borderRadius: 3,
         }],
@@ -364,7 +367,7 @@
         interaction: { mode: "index", intersect: false },
         scales: {
           x: Object.assign(scaleColours(), { grid: { display: false }, ticks: { color: T.fg2, font: { size: 16 }, autoSkip: false, maxRotation: 0, callback: (v, i) => (i % 6 === 0 ? labels[i] : "") } }),
-          y: Object.assign(scaleColours(), { beginAtZero: true, suggestedMax: 1, title: { display: true, text: "min", color: T.fg2, font: { size: 16 } }, ticks: { color: T.fg2, font: { size: 16 }, maxTicksLimit: 4 } }),
+          y: Object.assign(scaleColours(), { beginAtZero: true, suggestedMax: 2, title: { display: true, text: "cries", color: T.fg2, font: { size: 16 } }, ticks: { color: T.fg2, font: { size: 16 }, maxTicksLimit: 4, precision: 0, stepSize: 1 } }),
         },
         plugins: {
           legend: { display: false },
