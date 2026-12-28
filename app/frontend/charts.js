@@ -240,8 +240,24 @@
       ctx.restore();
     },
   };
+  // The strip's track (the day so far, on the card) and the part still to come (tile colour) are drawn
+  // here rather than as datasets, so every tap on the strip hits the nearest cry and nothing else.
   const nowPlugin = {
     id: "btNow",
+    beforeDatasetsDraw(chart) {
+      const h = chart.$now;
+      if (h === undefined || h === null || !chart.scales.x) return;
+      const { ctx, chartArea } = chart;
+      const x0 = chart.scales.x.getPixelForValue(0), x1 = chart.scales.x.getPixelForValue(24);
+      const xn = chart.scales.x.getPixelForValue(Math.min(24, h));
+      ctx.save();
+      ctx.fillStyle = T.muted;
+      ctx.fillRect(xn, chartArea.top, x1 - xn, chartArea.bottom - chartArea.top);
+      ctx.strokeStyle = T.line;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x0 + 0.5, chartArea.top + 0.5, x1 - x0 - 1, chartArea.bottom - chartArea.top - 1);
+      ctx.restore();
+    },
     afterDatasetsDraw(chart) {
       const h = chart.$now;
       if (h === undefined || h === null || !chart.scales.x) return;
@@ -285,17 +301,14 @@
       plugins: [nowPlugin],
       data: {
         datasets: [
-          { label: "cries", data: bars, backgroundColor: eps.map((e) => moodColour(moodOf(e))), borderWidth: 0, minBarLength: 3,
+          { label: "cries", data: bars, backgroundColor: eps.map((e) => moodColour(moodOf(e))), borderWidth: 0, minBarLength: 6,
             barPercentage: 1, categoryPercentage: 1, grouped: false, borderRadius: 2, order: 1 },
-          { label: "to come", data: [{ x: [Math.min(24, now), 24], y: 0 }], backgroundColor: T.muted, borderWidth: 0,
-            barPercentage: 1, categoryPercentage: 1, grouped: false, order: 3 },
-          { label: "track", data: [{ x: [0, 24], y: 0 }], backgroundColor: alpha(T.line, 0.6), borderWidth: 0,
-            barPercentage: 1, categoryPercentage: 1, grouped: false, order: 4 },
         ],
       },
       options: Object.assign(base(firstDraw), {
         indexAxis: "y",
-        interaction: { mode: "nearest", intersect: true },
+        // A short cry is a 6 px block: the tap lands on the nearest block along the strip, not only on it.
+        interaction: { mode: "nearest", axis: "x", intersect: false },
         scales: {
           x: Object.assign({ type: "linear", min: 0, max: 24, ticks: { stepSize: 6, callback: (v) => hourLabel(v), color: T.fg2, font: { size: 16 } },
             grid: { color: T.line }, border: { color: T.border } }),
@@ -306,13 +319,13 @@
           tooltip: tooltip({
             title: () => "",
             label: (c) => { const e = eps[c.dataIndex]; return e ? `${hhmm(e.start)}, ${duration(e.duration_s)}, ${moodOf(e)}, peak ${e.peak_stress}` : ""; },
-          }, { filter: (c) => c.datasetIndex === 0 }),
+          }),
         },
-        onClick: (evt, elements) => {
-          const hit = elements.find((x) => x.datasetIndex === 0);
+        onClick: (evt, elements, chart) => {
+          const hit = elements[0] || chart.getElementsAtEventForMode(evt, "nearest", { axis: "x", intersect: false }, true)[0];
           if (hit && eps[hit.index]) openEpisode(eps[hit.index]);
         },
-        onHover: (evt, elements) => { if (evt.native && evt.native.target) evt.native.target.style.cursor = elements.some((x) => x.datasetIndex === 0) ? "pointer" : ""; },
+        onHover: (evt, elements) => { if (evt.native && evt.native.target) evt.native.target.style.cursor = elements.length ? "pointer" : ""; },
       }),
     };
     draw(m, config);
@@ -350,7 +363,7 @@
       options: Object.assign(base(firstDraw), {
         interaction: { mode: "index", intersect: false },
         scales: {
-          x: Object.assign(scaleColours(), { grid: { display: false }, ticks: { color: T.fg2, font: { size: 16 }, autoSkip: false, maxRotation: 0, callback: (v, i) => (i % 6 === 0 || i === 23 ? labels[i] : "") } }),
+          x: Object.assign(scaleColours(), { grid: { display: false }, ticks: { color: T.fg2, font: { size: 16 }, autoSkip: false, maxRotation: 0, callback: (v, i) => (i % 6 === 0 ? labels[i] : "") } }),
           y: Object.assign(scaleColours(), { beginAtZero: true, suggestedMax: 1, title: { display: true, text: "min", color: T.fg2, font: { size: 16 } }, ticks: { color: T.fg2, font: { size: 16 }, maxTicksLimit: 4 } }),
         },
         plugins: {
@@ -448,7 +461,8 @@
         c.strokeStyle = T.border; c.lineWidth = 1; c.strokeRect(0.5, 0.5, 19, 19);
       }
       const label = document.createElement("span"); label.className = "name"; label.textContent = name(k);
-      const n = document.createElement("span"); n.className = "n"; n.textContent = `${confirmed[i]} confirmed, ${guessed[i]} guessed`;
+      const n = document.createElement("span"); n.className = "n";
+      n.textContent = !confirmed[i] && !guessed[i] ? "none yet" : `${confirmed[i]} confirmed${guessed[i] ? `, ${guessed[i]} guessed` : ""}`;
       li.append(sw, label, n);
       li.dataset.reason = k;
       if (!confirmed[i] && !guessed[i]) li.classList.add("zero");
