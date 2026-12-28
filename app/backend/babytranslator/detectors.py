@@ -234,7 +234,10 @@ class ClapDetector:
         if not self.weights.ready:
             self.weights.load()
         window = self._push(audio, sr)
-        if rms_db(window) < SILENCE_DB:
+        # Gate on the current second as well as the rolling window: once the
+        # room is quiet the window still holds the cry for up to 5 s, and that
+        # overhang would be shown and counted as crying.
+        if feats.rms_db < SILENCE_DB or rms_db(window) < SILENCE_DB:
             self.last_embedding = None
             return 0.0
         self.last_embedding = self.embed(level_normalise(window, TARGET_DB), sr)
