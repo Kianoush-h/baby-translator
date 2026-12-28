@@ -341,3 +341,63 @@ Checked live on 28 December with the CLAP detector and a cry sample sent from th
 - The hero on laptops is taller than the sketch; the four hints and the "Why?" row push the 30 s chart below 800 px.
 - The samples sheet covers the gauges while a sample runs on phones; the sample keeps running after the sheet is closed, and the status line says so.
 - Focus moves into the sheet after the slide-in, not before; under reduced motion it moves at once.
+
+## Round 3 review
+
+28 December 2026, branch round3/merge, issue #44. The three round-3
+branches (layout, charts, polish) merged and reviewed as a whole against
+the owner's standard ("modern, graph and charts and pie and best ui and
+interactive", "user-friendly", like the leading baby apps) and the
+acceptance checklist in [docs/design/SPEC.md](design/SPEC.md) section 10.
+Checked with Playwright against the 8790 check server and the CLAP
+detector: every tab at 390 × 844, 375 × 667, 760 × 1024 and 1280 × 800,
+light and dark, reduced motion on and off; first run, Start, a cry sample
+sent from Settings, the question sheet answered, every chart hovered and
+tapped, the episode sheet from a row, the four quick tiles, the age
+stepper, the switches, delete my data with its confirmation, and one full
+flow on the keyboard only.
+
+### Scores, 1 to 5
+
+Columns: readable at a glance, interactive and alive, looks like a top baby
+app, honest wording, one-handed on a phone.
+
+| Tab | Before | After | What moved the score |
+| --- | --- | --- | --- |
+| Live | 4 / 4 / 3 / 5 / 4 | 5 / 4 / 4 / 5 / 4 | The intensity hint ran to four lines under a 150 px arc so the two dials never lined up; on laptops the hero was 500 px tall and the 30 s chart sat below the 800 px fold. Now the hint is one sentence, the arc's 11 px end labels are gone, and on laptops the mood row and the best guess share one row under the dials, the rings are 128 px and the strip and 30 s chart are shorter, so the chart ends at 781 px while listening |
+| Today | 4 / 3 / 4 / 5 / 4 | 5 / 5 / 4 / 5 / 4 | A short cry was a 3 px block on the day strip and only an exact hit opened it (the "to come" and "track" bars took the tap); now any tap on the strip opens the nearest cry, blocks are at least 6 px and the past and future are drawn by the plugin. The donut legend read "0 confirmed, 0 guessed" six times and wrapped; it now says "none yet". On phones the cards stacked column by column (week before reasons); they now read day, hours, reasons, intensity, week, list |
+| Baby | 4 / 4 / 4 / 5 / 5 | 5 / 4 / 4 / 5 / 5 | "0 of 20" at 1.5 rem touched the 120 px ring's track (two competing rules, layout.css and style.css); one rule at 1.25 rem now |
+| Settings | 4 / 4 / 3 / 5 / 5 | 5 / 4 / 4 / 5 / 5 | The Details card showed one bare word and looked empty; it is a row with an icon, a chevron and a sentence. Cancel takes focus in the delete confirmation. The sheet's focus trap counted `<use href>` icons and the hidden panes as focusable, so Tab left the sheet after Close; only shown HTML controls count now |
+
+### Checked after the fixes
+
+| Check | Result |
+| --- | --- |
+| Console and network | No console errors or warnings on 8790; every request 200 (the 404s in the session log belong to older check servers on 8786 to 8788) |
+| Text under 16 px, targets under 44 px, text under 4.5:1, horizontal overflow | None on any tab at 375, 390, 760 and 1280 px, light and dark (32 runs); the only finding before the fixes was the arc's two 11 px SVG labels |
+| Laptop 1280 × 800, Live, listening | Hero 112 to 486 px, strip to 654, the 30 s chart canvas ends at 781 px; opening "Why?" or the first-run paragraph pushes it below the fold, as expected |
+| Day strip | A tap 20 px beside a 6 px block opens that cry's sheet; the tooltip reads "10:35, 8 s, fussy, peak 22" |
+| Hour bars, donut, intensity points, week bars, list rows | Tooltips and taps as in the spec: the hour and the reason open a list, a point or a row opens the cry, a week day changes the caption |
+| Keyboard | Arrow keys move between tabs; Tab reaches the stat tiles, the rows and the CSV link; Enter on a row opens the sheet with focus on Close; Tab stays inside the sheet; Escape returns focus to the row |
+| Delete my data | Confirmation sheet with Cancel focused; Delete (6.47:1 light, 6.25:1 dark) removes the confirmations, the ring returns to 0 of 20 and the toast says Deleted |
+| Reduced motion | `motion.reduced` true, every Chart.js `animation` false, the pulse still, tab switch and sheets instant |
+| Duplicated rules | `.pill.mood`, `.context-row`, `.ring.learning`, `button.danger`, `.confirm-actions .primary.danger`, `.fields input.name` and the hero component rules now live in style.css only; layout.css keeps placement |
+| Tests | `pytest tests -q`: 151 passed |
+| Shell cache | `bt-shell-v4` |
+
+### Screenshots
+
+| File | Shows |
+| --- | --- |
+| [r3-final-live-phone.png](screenshots/r3-final-live-phone.png) | 390 px, light, a cry sample being heard: "Is Mina crying?" Yes 79 %, the pulse, intensity 2, mood Calm, best guess "Not sure yet" |
+| [r3-final-today-phone.png](screenshots/r3-final-today-phone.png) | 390 px, light, Today after three answered cries: tiles, the day strip, cries by hour |
+| [r3-final-live-laptop.png](screenshots/r3-final-live-laptop.png) | 1280 px, light, a cry being heard with "Why?" open: the six reason bars, the context line, "Learning: 0 of 20" |
+| [r3-final-today-laptop.png](screenshots/r3-final-today-laptop.png) | 1280 px, light, Today: the strip, cries by hour, the reasons donut with a confirmed solid and a hatched segment, the legend |
+
+### Left for the next round
+
+- On laptops the mood labels share a half column with the pill ("Fussy" and "Distressed" sit close); a wider hero column would help.
+- Cries by hour counts minutes, so a few short cries make a bar a fraction of a minute tall; the caption carries the count.
+- The age stepper's first "+" from an empty field gives 0, not 0.5 (dashboard.js, unchanged since round 2).
+- The samples sheet still covers the gauges while a sample runs on phones.
+- Play through the speakers was not checked in emulation.
