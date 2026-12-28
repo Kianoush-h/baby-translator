@@ -113,14 +113,22 @@ def cache_path(out: Path, name: str) -> Path:
     return out / f"r2_{name}.npz"
 
 
-def embed_rows(det: ClapDetector, rows: list[dict], out: Path, name: str) -> dict:
-    """rows: dicts with path, label, source, fold, aug. Embeds each (clip, augmentation) once."""
+def embed_rows(det: ClapDetector, rows: list[dict], out: Path, name: str, limit: int = 0) -> dict:
+    """rows: dicts with path, label, source, fold, aug. Embeds each (clip, augmentation) once;
+    `limit` stops after that many rows in total (the next run continues from the checkpoint)."""
     cache = cache_path(out, name)
     if cache.exists():
         d = np.load(cache, allow_pickle=False)
         return {k: d[k] for k in d.files}
+    # progress is checkpointed so a run can be stopped and resumed in short pieces
+    part = cache.with_suffix(".part.npz")
     xs, levels, masses = [], [], []
-    for i, r in enumerate(rows):
+    if part.exists():
+        d = np.load(part, allow_pickle=False)
+        xs, levels, masses = list(d["x"]), list(d["level"]), list(d["mass"])
+        print(f"{name}: resuming at {len(xs)}/{len(rows)}", flush=True)
+    for i in range(len(xs), len(rows)):
+        r = rows[i]
         audio = fit_window(load_clip(Path(r["path"]))[int(r.get("offset", 0)) :])
         audio = augment(audio, r["aug"])
         emb = det.embed(audio, SR)
@@ -129,6 +137,12 @@ def embed_rows(det: ClapDetector, rows: list[dict], out: Path, name: str) -> dic
         masses.append(det.score(emb)[0])
         if i % 100 == 0:
             print(f"{name}: {i}/{len(rows)}", flush=True)
+            np.savez(part, x=np.stack(xs), level=np.array(levels), mass=np.array(masses))
+        if limit and i + 1 >= limit:
+            np.savez(part, x=np.stack(xs), level=np.array(levels), mass=np.array(masses))
+            raise SystemExit(f"{name}: stopped after {len(xs)}/{len(rows)} rows (limit); run again to continue")
+    if part.exists():
+        part.unlink()
     data = {"x": np.stack(xs), "level": np.array(levels), "mass": np.array(masses),
             "label": np.array([int(r["label"]) for r in rows]),
             "source": np.array([r["source"] for r in rows]),
@@ -240,7 +254,7 @@ def embed(args: argparse.Namespace) -> None:
     else:
         raise SystemExit(f"unknown set {args.set}")
     print(args.set, len(rows), "rows", dict(Counter(r["aug"] for r in rows)))
-    data = embed_rows(det, rows, out, args.set)
+    data = embed_rows(det, rows, out, args.set, args.limit)
     print(args.set, "done", data["x"].shape)
 
 
@@ -559,6 +573,7 @@ def main() -> None:
     e.add_argument("--per-aug-neg", type=int, default=200, help="tune-fold negatives per augmentation")
     e.add_argument("--aug-share", type=float, default=0.3, help="share of FSD50K dev or Enes rows also embedded under each augmentation")
     e.add_argument("--per-baby", type=int, default=20, help="EnesBabyCries1 bouts per baby")
+    e.add_argument("--limit", type=int, default=0, help="stop after this many rows in total; rerun to continue")
     sub.add_parser("report")
     s = sub.add_parser("ship")
     s.add_argument("variant")
