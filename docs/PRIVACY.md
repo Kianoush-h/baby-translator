@@ -10,6 +10,8 @@ own machine or one they control; nothing leaves it.
 | Live microphone audio | No. Each 1 s window is analysed in memory and discarded; the server keeps at most the last 10 s per connection, in memory, for a possible confirmation | RAM only | Until the window leaves the rolling buffer or the connection closes |
 | Analysis results (crying, need, mood, stress) | No. Sent to the browser, not stored | | |
 | Parent context (age, last feed, sleep, diaper, teething) | Only inside a confirmation record | `data/feedback/*.jsonl` | Until deleted |
+| Access token on the phone | Yes, when the page was opened with `#token=…` | The browser's localStorage for the server's address, nowhere on the server | Until "Forget the access token" or the site data is cleared |
+| App shell on the phone (page, scripts, styles, icons) | Yes, by the service worker, so the installed app opens offline | The browser's cache storage | Until the site data is cleared; `/api`, `/ws` and audio are never cached |
 | Confirmation ("the baby was hungry") | Yes, when the parent presses the button | `data/feedback/YYYYMMDD.jsonl`: answer, context, model scores, CLAP embedding | Until deleted |
 | Audio clip with a confirmation | Yes, the last 10 s of the cry, float32 WAV | `data/feedback/YYYYMMDD-HHMMSS-<answer>.wav` | Until deleted |
 | Personal reason model | Fitted in memory from the records above | RAM | Rebuilt from the records at start |
@@ -52,7 +54,11 @@ session to prove it.
 | With `BT_TOKEN`, the WebSocket must offer the subprotocol `bt-token.<base64url(token)>` next to `bt`, and data requests must send `Authorization: Bearer <token>` | Keeps the token out of URLs, access logs and browser history |
 
 To use a token: `BT_TOKEN=<long random string> python run.py --host 0.0.0.0`,
-then open `http://<machine>:8000/#token=<the same string>`. The page reads the
-fragment once, removes it from the address bar and keeps the token in memory
-for the session. A wrong or missing token closes the WebSocket with 1008 and
-the page says so instead of retrying.
+then open `http://<machine>:8000/#token=<the same string>` (with `--https`,
+`https://…`). The page reads the fragment once, removes it from the address bar
+and remembers the token in that browser's localStorage, so the app added to the
+home screen, which starts without a fragment, can connect; "Forget the access
+token" in the Phone section of the page clears it, and so does clearing the
+site's data. The token is never put in a URL by the page, a cookie or a log. A
+wrong or missing token closes the WebSocket with 1008 and the page says so
+instead of retrying.

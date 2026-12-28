@@ -23,6 +23,7 @@ Browser (app/frontend)                      Server (app/backend)
 | Pipeline | `app/backend/babytranslator/pipeline.py` | Detector, reason classifier and stress estimator behind small interfaces |
 | Episodes | `app/backend/babytranslator/episodes.py` | Assembles cry episodes from the per-second stream; per-process store, daily summary |
 | Features | `app/frontend/features.js` | Today list, context moments, alerts, export, episode-tied confirmations; listens to `bt:message` |
+| Installable app | `app/frontend/manifest.webmanifest`, `sw.js`, `icons/` | Home-screen install; the worker caches the app shell only, network-first, never `/api`, `/ws` or audio. `scripts/make_icons.py` renders the icons from `favicon.svg` |
 
 ## Protocol
 

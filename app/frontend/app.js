@@ -51,17 +51,34 @@ function sendFeedback(answer) {
 }
 
 // Connection: the socket reconnects by itself with backoff while the microphone is on.
-// An access token (BT_TOKEN on the server) arrives once in the URL fragment, /#token=..., is kept in
-// memory only and is removed from the address bar so it never reaches history or server logs.
+// An access token (BT_TOKEN on the server) arrives once in the URL fragment, /#token=..., and is
+// removed from the address bar so it never reaches history or server logs. It is remembered in this
+// browser's localStorage so that the app added to the home screen, which starts from ./ without a
+// fragment, can still connect; "Forget the access token" in the Phone section clears it.
+const TOKEN_KEY = "bt.token";
 const TOKEN = readToken();
 const WS_URL = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
 const AUTH_HEADERS = TOKEN ? { Authorization: `Bearer ${TOKEN}` } : {};
 
 function readToken() {
   const m = /(?:^#|&)token=([^&]+)/.exec(location.hash);
-  if (!m) return null;
-  window.history.replaceState(null, "", location.pathname + location.search);   // `history` is the chart buffer here
-  return decodeURIComponent(m[1]);
+  if (m) {
+    window.history.replaceState(null, "", location.pathname + location.search);   // `history` is the chart buffer here
+    const token = decodeURIComponent(m[1]);
+    try { localStorage.setItem(TOKEN_KEY, token); } catch (err) { /* private mode: this visit only */ }
+    return token;
+  }
+  try { return localStorage.getItem(TOKEN_KEY) || null; } catch (err) { return null; }
+}
+
+function forgetToken() {
+  try { localStorage.removeItem(TOKEN_KEY); } catch (err) { /* nothing stored */ }
+}
+
+// Installable app: the service worker keeps the page, scripts and icons so the home-screen app opens
+// without the network; it never touches /api, /ws or audio (sw.js). The page works without it.
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => { /* the page works without it */ }));
 }
 
 function base64url(text) {

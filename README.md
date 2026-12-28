@@ -95,6 +95,20 @@ type the URL.
 | Without step 2 to 3 | Safari offers "Show Details, visit this website": the page loads, but the live connection (wss) may be refused by iOS; install the certificate if the page says it cannot reach the server | Chrome's warning page, Advanced, Proceed to the address (unsafe): the page and the live connection work; the address bar says Not secure |
 | Address changed | The terminal says "new: the phone must trust it again"; remove the old profile (Settings, General, VPN & Device Management) and repeat | Remove the old one under Encryption & credentials, Trusted credentials, User, and repeat |
 
+### Adding it to the home screen
+
+Once the page opens without a warning, it can be installed; the installed app
+opens full screen and remembers the token.
+
+| Phone | Steps |
+| --- | --- |
+| iPhone | Safari, Share button, Add to Home Screen, Add. Must be Safari; other iOS browsers cannot install |
+| Android | Chrome, the three-dot menu, Add to Home screen (or Install app), Install |
+
+The service worker keeps only the page, scripts, styles and icons, so the app
+opens even when the server is down and says so; results, the live stream and
+audio are never cached.
+
 What the phone receives is the certificate only (`/baby-translator.crt`, public);
 the private key stays in `data/tls` on the server machine. See
 [docs/PRIVACY.md](docs/PRIVACY.md) for what else is stored and how to delete it.
