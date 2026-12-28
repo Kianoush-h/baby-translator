@@ -20,6 +20,8 @@ Protocol
 - When an episode closes the server sends {"episodes": [...], "closed": {...},
   "summary": {...}}; GET /api/episodes returns the same for today and
   GET /api/episodes.csv downloads today's episodes and confirmations.
+  GET /api/today aggregates the day for the charts (hours, reasons, episodes
+  with their hour of the day) and GET /api/week the last seven days.
 - DELETE /api/feedback/last undoes the most recent confirmation (record, clip
   and the episode's answer) and refits the personal model; DELETE /api/feedback
   removes them all.
@@ -56,6 +58,7 @@ from .feedback import ANSWERS, FeedbackStore
 from .pipeline import Pipeline
 from .reasons import PersonalReasonModel
 from .samples import list_samples, sample_path
+from .stats import today_payload, week_payload
 from .security import POLICY_VIOLATION, accept_subprotocol, allowed_hosts, guard_request, websocket_allowed
 
 log = logging.getLogger("babytranslator")
@@ -139,6 +142,23 @@ def episodes_csv() -> Response:
     text = EPISODES.csv(FEEDBACK.records(day.replace("-", "")), day)
     return Response(text, media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="baby-translator-{day}.csv"'})
+
+
+@app.get("/api/today", dependencies=[Depends(guard_request)])
+def today() -> dict:
+    """Today's cries aggregated for the charts: per hour, per reason, and each cry with its hour of the day."""
+    day = EPISODES.summary()["day"]
+    try:
+        records = FEEDBACK.records(day.replace("-", ""))
+    except (OSError, ValueError):                   # an unreadable line must not take the charts down
+        records = []
+    return today_payload(EPISODES, records, day)
+
+
+@app.get("/api/week", dependencies=[Depends(guard_request)])
+def week() -> dict:
+    """Cries, minutes and average intensity per day for the seven days ending today."""
+    return week_payload(EPISODES)
 
 
 @app.get("/api/feedback", dependencies=[Depends(guard_request)])
