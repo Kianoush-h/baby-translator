@@ -21,6 +21,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
+from .detectors import make_detector
 from .feedback import FeedbackStore
 from .pipeline import Pipeline
 
@@ -29,17 +30,23 @@ FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 FEEDBACK = FeedbackStore(Path(__file__).resolve().parents[3] / "data" / "feedback")
 
 app = FastAPI(title="Baby Translator", version=__version__)
+DETECTOR = make_detector()          # shared across connections, loaded once
+
+
+def new_pipeline() -> Pipeline:
+    return Pipeline(detector=DETECTOR, sr=SAMPLE_RATE)
 
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True, "version": __version__, "sample_rate": SAMPLE_RATE}
+    return {"ok": True, "version": __version__, "sample_rate": SAMPLE_RATE,
+            "detector": type(DETECTOR).__name__}
 
 
 @app.websocket("/ws")
 async def analyse(ws: WebSocket) -> None:
     await ws.accept()
-    pipeline = Pipeline(sr=SAMPLE_RATE)
+    pipeline = new_pipeline()
     last_dist: dict[str, float] = {}
     try:
         while True:
@@ -48,7 +55,7 @@ async def analyse(ws: WebSocket) -> None:
                 break
             if (text := message.get("text")) is not None:
                 if text == "reset":
-                    pipeline = Pipeline(sr=SAMPLE_RATE)
+                    pipeline = new_pipeline()
                 elif text.startswith("context "):
                     try:
                         pipeline.set_context(json.loads(text[8:]))

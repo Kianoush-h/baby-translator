@@ -108,12 +108,13 @@ class StressEstimator:
 class Pipeline:
     def __init__(self, detector: Detector | None = None,
                  reasons: ReasonClassifier | None = None,
-                 sr: int = 16000, cry_threshold: float = 0.5, smooth: int = 3):
+                 sr: int = 16000, cry_threshold: float | None = None, smooth: int = 3):
         self.sr = sr
         self.detector = detector or HeuristicDetector()
         self.reasons = reasons or UnknownReason()
         self.stress = StressEstimator()
-        self.cry_threshold = cry_threshold
+        self.cry_threshold = cry_threshold if cry_threshold is not None \
+            else getattr(self.detector, "threshold", 0.5)
         self.context = Context()
         self._probs: deque = deque(maxlen=smooth)
         self._recent: deque = deque(maxlen=5)   # last five windows of audio

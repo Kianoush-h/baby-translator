@@ -97,7 +97,9 @@ def embed(args: argparse.Namespace) -> None:
         with torch.no_grad():
             if is_clap:
                 inputs = processor(audio=audio, sampling_rate=48000, return_tensors="pt")
-                return model.get_audio_features(**inputs).squeeze(0).numpy()
+                out = model.get_audio_features(**inputs)
+                out = getattr(out, "pooler_output", None) if hasattr(out, "pooler_output") else out
+                return out.squeeze(0).numpy()
             inputs = extractor(audio, sampling_rate=TARGET_SR, return_tensors="pt")
             return model(**inputs).last_hidden_state.mean(dim=1).squeeze(0).numpy()
     ages = {r["file"]: r["age_months"] for r in csv.DictReader(open(args.bouts_manifest, encoding="utf-8"))}
