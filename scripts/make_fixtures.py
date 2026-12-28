@@ -24,7 +24,8 @@ OUT = Path(__file__).resolve().parents[1] / "tests" / "fixtures"
 SR = 16000
 SECONDS = 3
 # (category, how many clips, label for the test); first clips of fold 1 by file name
-PICKS = (("crying_baby", 4, "cry"), ("dog", 1, "not"), ("rain", 1, "not"), ("sneezing", 1, "not"), ("clock_tick", 1, "not"))
+PICKS = (("crying_baby", 4, "cry"), ("dog", 1, "not"), ("rain", 1, "not"), ("sneezing", 1, "not"), ("clock_tick", 1, "not"),
+         ("rooster", 1, "not"))
 
 
 def loudest(audio: np.ndarray, sr: int) -> np.ndarray:

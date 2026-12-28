@@ -14,3 +14,4 @@ Environmental Sound Classification, ACM Multimedia 2015), licensed CC BY 3.0, re
 | `not_rain_17367.wav` | not | 1-17367-A-10.wav: clip derived from unlocki door to mod rain.wav (http://www.freesound.org/people/cognito%20perceptu/sounds/17367/) by cognito perceptu [CC0] |
 | `not_sneezing_26143.wav` | not | 1-26143-A-21.wav: clip derived from hatsjoe.wav (http://www.freesound.org/people/WIM/sounds/26143/) by WIM [CC-BY] |
 | `not_clock_tick_21934.wav` | not | 1-21934-A-38.wav: clip derived from 20060810.peters.clock.01.flac (http://www.freesound.org/people/dobroide/sounds/21934/) by dobroide [CC-BY] |
+| `not_rooster_26806.wav` | not | 1-26806-A-1.wav: clip derived from crows.aiff (http://www.freesound.org/people/jimblodget/sounds/26806/) by jimblodget [CC-BY] |
