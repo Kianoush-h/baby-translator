@@ -69,33 +69,37 @@ class UnknownReason:
 
 @dataclass
 class StressEstimator:
-    """Stress 0..100 from the last 30 s of cry activity.
+    """Stress 0..100 and mood over the last 30 s. See docs/STRESS.md.
 
-    Three ingredients, each scaled 0..1 and weighted:
-    - cry share: how much of the last 30 s was crying
-    - pitch: higher and more variable fundamental means more arousal
-    - loudness: louder cries score higher
+    Ingredients, each 0..1:
+    - cry share: fraction of the last 30 s that was crying
+    - acoustic arousal: pitch height and spread, loudness, voiced share, burst rate
+    - model arousal: the detector's fuss / cry / scream mix when it provides one
     """
 
     history_s: int = 30
     _f0: deque = field(default_factory=lambda: deque(maxlen=30))
     _db: deque = field(default_factory=lambda: deque(maxlen=30))
+    _voiced: deque = field(default_factory=lambda: deque(maxlen=30))
     _cry: deque = field(default_factory=lambda: deque(maxlen=30))
+    _model: deque = field(default_factory=lambda: deque(maxlen=30))
 
-    def update(self, crying: bool, feats: WindowFeatures) -> tuple[int, str]:
+    def update(self, crying: bool, feats: WindowFeatures,
+               model_arousal: float | None = None) -> tuple[int, str]:
         self._cry.append(1.0 if crying else 0.0)
         if crying:
             self._f0.append(feats.f0_hz)
             self._db.append(feats.rms_db)
+            self._voiced.append(feats.voiced_ratio)
+            if model_arousal is not None:
+                self._model.append(model_arousal)
         cry_share = float(np.mean(self._cry)) if self._cry else 0.0
-        if self._f0:
-            f0_mean = float(np.mean(self._f0))
-            f0_var = float(np.std(self._f0)) / (f0_mean + 1e-6)
-            pitch_score = _clip01((f0_mean - 300.0) / 400.0) * 0.7 + _clip01(f0_var / 0.3) * 0.3
-            loud_score = _clip01((float(np.mean(self._db)) + 30.0) / 25.0)
+        acoustic = self._acoustic_arousal()
+        if self._model:
+            arousal = 0.5 * acoustic + 0.5 * float(np.mean(self._model))
         else:
-            pitch_score = loud_score = 0.0
-        stress = 100.0 * (0.5 * cry_share + 0.3 * pitch_score + 0.2 * loud_score)
+            arousal = acoustic
+        stress = 100.0 * (0.45 * cry_share + 0.55 * arousal * min(1.0, cry_share * 3))
         if cry_share < 0.1:
             mood = "calm"
         elif stress < 45:
@@ -103,6 +107,18 @@ class StressEstimator:
         else:
             mood = "distressed"
         return int(round(stress)), mood
+
+    def _acoustic_arousal(self) -> float:
+        if not self._f0:
+            return 0.0
+        f0 = np.array([f for f in self._f0 if f > 0]) if any(self._f0) else np.array([0.0])
+        pitch = _clip01((float(np.median(f0)) - 300.0) / 400.0)
+        spread = _clip01(float(np.percentile(f0, 75) - np.percentile(f0, 25)) / 250.0) if len(f0) > 1 else 0.0
+        loud = _clip01((float(np.mean(self._db)) + 30.0) / 25.0)
+        voiced = _clip01(float(np.mean(self._voiced)) / 0.7)
+        bursts = sum(1 for a, b in zip(list(self._cry)[:-1], list(self._cry)[1:]) if a == 0 and b == 1)
+        burst = _clip01(bursts / 4.0)
+        return 0.3 * pitch + 0.15 * spread + 0.2 * loud + 0.2 * voiced + 0.15 * burst
 
 
 class Pipeline:
@@ -136,7 +152,7 @@ class Pipeline:
         self._probs.append(p)
         p_smooth = float(np.mean(self._probs))
         crying = p_smooth >= self.cry_threshold
-        stress, mood = self.stress.update(crying, feats)
+        stress, mood = self.stress.update(crying, feats, getattr(self.detector, "last_arousal", None))
         if crying:
             dist = self.reasons.distribution(audio, self.sr, self.context.features())
             need = max(dist, key=dist.get)

@@ -18,7 +18,14 @@ import numpy as np
 from .features import WindowFeatures
 
 MODEL_ID = "laion/clap-htsat-unfused"
-CRY_PROMPTS = ("a baby crying", "an infant crying loudly", "a baby screaming and crying")
+# Cry prompts by intensity; their share of the softmax mass is the cry probability
+# and their mix gives a model-based arousal level for the stress estimate.
+LEVELS = (
+    (0.3, ("a baby fussing and whimpering", "a baby whining softly")),
+    (0.65, ("a baby crying", "an infant crying loudly")),
+    (1.0, ("a baby screaming and crying", "a baby screaming hysterically")),
+)
+CRY_PROMPTS = tuple(p for _, prompts in LEVELS for p in prompts)
 OTHER_PROMPTS = (
     "silence", "a quiet room", "people talking", "a television playing",
     "a dog barking", "a cat meowing", "a baby laughing", "a baby babbling happily",
@@ -41,6 +48,7 @@ class ClapDetector:
         self._model = None
         self._processor = None
         self._text_embeds = None
+        self.last_arousal: float | None = None   # 0..1 from the fuss/cry/scream mix
 
     def _load(self) -> None:
         import torch
@@ -79,7 +87,15 @@ class ClapDetector:
         audio_embed = audio_embed / audio_embed.norm(dim=-1, keepdim=True)
         logits = (audio_embed @ self._text_embeds.T) * self._model.logit_scale_a.exp()
         probs = logits.softmax(dim=-1).squeeze(0)
-        return float(probs[: len(CRY_PROMPTS)].sum().item())
+        cry_mass = float(probs[: len(CRY_PROMPTS)].sum().item())
+        if cry_mass > 1e-6:
+            i = 0
+            weighted = 0.0
+            for weight, prompts in LEVELS:
+                weighted += weight * float(probs[i : i + len(prompts)].sum().item())
+                i += len(prompts)
+            self.last_arousal = weighted / cry_mass
+        return cry_mass
 
 
 def _tensor(out):
