@@ -79,18 +79,26 @@ def test_any_window_length_is_accepted(seconds):
 
 
 class _ArousalDetector:
-    """Always crying, with a fixed model arousal, to test the mood rule."""
+    """Always crying, with fixed prompt pair scores, to test the mood rule."""
 
     def __init__(self, arousal: float):
-        self.last_arousal = arousal
+        self.last_pairs = {"rough_prompt": arousal, "distress_prompt": arousal}
         self.threshold = 0.5
 
     def cry_probability(self, audio, sr, feats):
         return 1.0
 
 
+def rough_cry(level: float = 0.5) -> np.ndarray:
+    """The cry-like tone with 80 Hz amplitude modulation and noise: a rough, harsh cry."""
+    rng = np.random.default_rng(1)
+    t = np.arange(SR) / SR
+    x = cry_like(level=level) * (1 + 0.6 * np.sign(np.sin(2 * np.pi * 80 * t)))
+    return (x + 0.15 * level * rng.standard_normal(SR)).astype(np.float32)
+
+
 def test_long_low_arousal_cry_is_fussy_not_distressed():
-    p = Pipeline(detector=_ArousalDetector(0.1), sr=SR)
+    p = Pipeline(detector=_ArousalDetector(0.0), sr=SR)
     for _ in range(30):
         result = p.analyse(cry_like(level=0.05))   # quiet, steady, fully voiced tone
     assert result.crying
@@ -101,9 +109,18 @@ def test_long_low_arousal_cry_is_fussy_not_distressed():
 def test_high_arousal_cry_is_distressed_within_seconds():
     p = Pipeline(detector=_ArousalDetector(1.0), sr=SR)
     for _ in range(5):
-        result = p.analyse(cry_like(level=0.5))
+        result = p.analyse(rough_cry())
     assert result.mood == "distressed"
     assert result.stress > 60
+
+
+def test_prompt_pairs_alone_do_not_make_a_clean_tone_distressed():
+    """The index is a mean of six components; two at 1.0 and four at 0 stay under the mood line."""
+    p = Pipeline(detector=_ArousalDetector(1.0), sr=SR)
+    for _ in range(5):
+        result = p.analyse(cry_like(level=0.5))
+    assert result.mood == "fussy"
+    assert p.stress.arousal() == pytest.approx(1 / 3, abs=0.02)
 
 
 def test_smoothing_is_measured_in_seconds_not_windows():

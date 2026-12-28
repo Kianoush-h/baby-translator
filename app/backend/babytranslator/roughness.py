@@ -8,8 +8,8 @@ built here, with scaling fixed on EnesBabyCries1, behaves on that study's cries.
 
 Everything is numpy on 50 ms frames so it runs on the live path next to
 `features.extract`. Each frame measure is pooled over a window with the median;
-`index()` maps the pooled measures to 0..1 with fixed percentiles and averages
-them with equal weight and the sign the literature gives them.
+`scaled()` maps a component to 0..1 with percentiles fixed on EnesBabyCries1,
+and the StressEstimator averages the components with equal weight.
 """
 
 from __future__ import annotations
@@ -20,19 +20,26 @@ import numpy as np
 
 from .features import EPS, _frame_f0, rms_db
 
-# 10th and 90th percentile of each measure over 3 s cry windows from the
-# EnesBabyCries1 training babies (scripts/arousal_index.py scale); a window at
-# the 10th percentile of roughness scores 0, at the 90th scores 1.
+# 10th and 90th percentile of each component over 426 three-second cry windows
+# from the 24 EnesBabyCries1 babies (scripts/arousal_candidates.py); a window
+# at the 10th percentile scores 0, at the 90th scores 1. The prompt components
+# are the AROUSAL_PAIRS scores of detectors.py on the same windows.
 SCALE: dict[str, tuple[float, float]] = {
-    "hnr_db": (3.2, 8.9),
     "entropy": (0.41, 0.64),
-    "flatness": (0.008, 0.080),
-    "jitter": (0.012, 0.13),
-    "shimmer": (0.11, 0.27),
+    "am": (0.026, 0.149),
+    "rough_prompt": (0.108, 0.653),
+    "distress_prompt": (0.371, 0.883),
 }
-# +1 when a higher value means a rougher cry, -1 when a lower value does.
-SIGN = {"hnr_db": -1.0, "entropy": 1.0, "flatness": 1.0, "jitter": 1.0, "shimmer": 1.0}
-NAMES = tuple(SCALE)
+# Measures kept for the evaluation tables but not in the shipped index: on the
+# Fauchon pain cries jitter ran against pain (the stimuli are pitch
+# resynthesised) and HNR and shimmer did not separate (docs/STRESS.md).
+NAMES = ("hnr_db", "entropy", "flatness", "jitter", "shimmer")
+
+
+def scaled(name: str, value: float) -> float:
+    """A component mapped to 0..1 with its EnesBabyCries1 percentiles."""
+    lo, hi = SCALE[name]
+    return float(min(1.0, max(0.0, (float(value) - lo) / (hi - lo))))
 
 
 @dataclass(frozen=True)
@@ -95,18 +102,6 @@ def _relative_change(v: np.ndarray) -> float:
     if ok.sum() < 1:
         return 0.0
     return float(np.mean(np.abs(a[ok] - b[ok])) / (np.mean(v[v > 0]) + EPS))
-
-
-def index(values: dict[str, float], scale: dict[str, tuple[float, float]] = SCALE) -> float:
-    """Equal-weight roughness index 0..1 from pooled measures (dict of NAMES)."""
-    parts = []
-    for name in NAMES:
-        lo, hi = scale[name]
-        z = (float(values[name]) - lo) / (hi - lo)
-        if SIGN[name] < 0:
-            z = 1.0 - z
-        parts.append(min(1.0, max(0.0, z)))
-    return float(np.mean(parts))
 
 
 def am_roughness(x: np.ndarray, sr: int, lo: float = 30.0, hi: float = 150.0,
