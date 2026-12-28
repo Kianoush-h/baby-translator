@@ -1,0 +1,74 @@
+/* Today charts (charts.js): the chart boxes, captions, the donut legend and the episode sheet body.
+   Colours come from the tokens; nothing under 1 rem; every tap target 44 px. */
+
+.chart-card { min-width: 0; }
+.chart-box { position: relative; width: 100%; min-width: 0; margin-top: 8px; }
+.chart-box canvas { display: block; touch-action: pan-y; }
+#chart-strip .chart-box { border-radius: 8px; }
+
+/* Empty state: one sentence over the axes, never in the way of a tooltip */
+.chart-empty {
+  position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center;
+  padding: 8px 12px; text-align: center; color: var(--fg-2); font-size: 1rem; line-height: 1.4; pointer-events: none;
+}
+#chart-strip .chart-empty { font-size: 1rem; }
+#chart-reasons .chart-empty { display: none; }            /* the donut draws its own centre text */
+
+.chart-caption { margin: 8px 0 0; font-size: 1rem; line-height: 1.5; color: var(--fg-2); }
+
+/* Donut legend: swatch (solid half = confirmed, hatched half = guessed), reason, counts */
+.chart-legend { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 16px; }
+.chart-legend li { display: grid; grid-template-columns: 20px auto minmax(0, 1fr); align-items: center; gap: 0 10px; min-height: 32px; font-size: 1rem; color: var(--fg); }
+.chart-legend .swatch { width: 20px; height: 20px; border-radius: 4px; }
+.chart-legend .name { font-weight: 700; white-space: nowrap; }
+.chart-legend .n { color: var(--fg-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chart-legend li.zero .name { color: var(--fg-2); }
+
+/* The episode sheet body (#episode-detail): list of cries or one cry */
+#episode-detail { font-size: 1rem; line-height: 1.5; color: var(--fg); }
+#episode-detail .ep-back { margin: 0 0 8px; padding: 10px 0; }
+#episode-detail .ep-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; }
+#episode-detail .ep-when { margin: 0; font-size: 1.5rem; }
+#episode-detail .ep-when b { font-weight: 700; }
+#episode-detail .ep-mood { margin: 0; font-weight: 700; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); }
+#episode-detail .ep-mood .shape, #episode-detail .ep-row .shape { font-size: 1rem; }
+#episode-detail [data-mood="calm"] .shape { color: var(--calm, var(--accent)); }
+#episode-detail [data-mood="fussy"] .shape { color: var(--fussy, var(--amber)); }
+#episode-detail [data-mood="distressed"] .shape { color: var(--distressed, var(--red)); }
+#episode-detail .ep-dial { display: flex; align-items: center; gap: 16px; margin: 0 0 12px; padding: 12px; border-radius: 12px; background: var(--muted, var(--tile)); }
+#episode-detail .ep-dial p { margin: 0; }
+#episode-detail .ep-nums .hint { margin-top: 2px; }
+.ep-ring { width: 64px; height: 64px; flex: none; transform: rotate(-90deg); }
+.ep-ring .track { fill: none; stroke: var(--line); stroke-width: 6; }
+.ep-ring .arc { fill: none; stroke: var(--primary); stroke-width: 6; stroke-linecap: round; }
+.ep-ring .arc.mean { stroke: var(--fg-2); stroke-width: 2; }
+#episode-detail .ep-guess { margin: 0 0 8px; font-weight: 700; }
+#episode-detail .ep-guess.confirmed .tick { color: var(--calm-text, var(--accent-text)); margin-right: 4px; }
+#episode-detail .ep-context { margin: 0 0 12px; }
+#episode-detail .ep-answer { padding-top: 12px; border-top: 1px solid var(--line); }
+#episode-detail .ep-question { margin: 0 0 8px; font-weight: 700; }
+#episode-detail .ep-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+#episode-detail .ep-buttons button { min-height: 44px; padding: 10px 14px; }
+#episode-detail .ep-status { margin: 8px 0 0; min-height: 1.5em; }
+
+#episode-detail .ep-intro { margin: 0 0 8px; }
+#episode-detail .ep-list { list-style: none; margin: 0; padding: 0; }
+#episode-detail .ep-list li + li { border-top: 1px solid var(--line); }
+#episode-detail .ep-row {
+  display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 0 10px;
+  width: 100%; min-height: 48px; padding: 8px 4px; border: 0; border-radius: 8px; background: none; color: var(--fg);
+  font: inherit; text-align: left; cursor: pointer;
+}
+#episode-detail .ep-row:hover { background: var(--muted, var(--tile)); }
+#episode-detail .ep-row:focus-visible { outline: 3px solid var(--ring, var(--primary)); outline-offset: 2px; }
+#episode-detail .ep-row .when { font-weight: 700; }
+#episode-detail .ep-row .dur, #episode-detail .ep-row .peak { color: var(--fg-2); white-space: nowrap; }
+#episode-detail .ep-row .need { grid-column: 1 / -1; color: var(--fg-2); }
+@media (min-width: 480px) {
+  #episode-detail .ep-row { grid-template-columns: auto auto auto minmax(0, 1fr) auto; }
+  #episode-detail .ep-row .need { grid-column: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* Rows of the Today list are tappable (charts.js opens the sheet) */
+.episodes li[role="button"] { cursor: pointer; }
+.episodes li[role="button"]:focus-visible { outline: 3px solid var(--ring, var(--primary)); outline-offset: 2px; border-radius: 8px; }
