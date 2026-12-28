@@ -55,7 +55,21 @@ CLAP_SR = 48000
 # hoyyu1 evaluation in research/detection-eval.md.
 THRESHOLD = 0.5
 SILENCE_DB = -55.0
+# Windows above the gate can be scaled to this RMS level before CLAP so quiet
+# phone recordings are heard like close ones; None leaves the level alone.
+TARGET_DB: float | None = None
 DEFAULT_THREADS = 2
+
+
+def level_normalise(window: np.ndarray, target_db: float | None) -> np.ndarray:
+    """Scale a window to `target_db` RMS (clipped to full scale); unchanged when None."""
+    if target_db is None:
+        return window
+    level = rms_db(window)
+    if level < SILENCE_DB:
+        return window
+    gain = 10 ** ((target_db - level) / 20.0)
+    return np.clip(window * gain, -1.0, 1.0).astype(np.float32)
 
 
 def torch_threads() -> int:
@@ -223,7 +237,7 @@ class ClapDetector:
         if rms_db(window) < SILENCE_DB:
             self.last_embedding = None
             return 0.0
-        self.last_embedding = self.embed(window, sr)
+        self.last_embedding = self.embed(level_normalise(window, TARGET_DB), sr)
         cry_mass, arousal = self.score(self.last_embedding)
         if arousal is not None:
             self.last_arousal = arousal

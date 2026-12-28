@@ -80,6 +80,33 @@ laugh or a siren is unusable in a home, and the quiet-phone recall is the
 next thing to fix (issue #21). The supervised head does not generalise better
 than the prompts outside hoyyu1, so it is not shipped.
 
+## Level normalisation, tried and not kept
+
+Scaling every window above the silence gate to -20 dBFS RMS before CLAP
+(`level_normalise`, `--target-db -20`), hoyyu1 folds 4 and 5 (499 cries,
+460 negatives) and the external set, threshold 0.5:
+
+| Set | Number | Without | Normalised to -20 dBFS |
+| --- | --- | --- | --- |
+| hoyyu1 held-out | AUC | 0.994 | 0.993 |
+| hoyyu1 held-out | Recall / false positives | 0.95 / 0.9 % | 0.94 / 0.7 % |
+| External | AUC | 0.963 | 0.956 |
+| donateacry | Recall | 0.72 | 0.69 |
+| donateacry under -35 dBFS (17 clips) | Recall | 0.35 | 0.24 |
+| donateacry above -35 dBFS (103 clips) | Recall | 0.78 | 0.77 |
+
+Level is not the cause: loud donateacry clips also stop at 0.78, and the
+quiet ones get worse when amplified. The corpus is 8 kHz, so nothing above
+4 kHz reaches CLAP, and the cat, laughter and adult-crying prompts win the
+band-limited mass. Only 2 of the 120 clips sit under the silence gate, so a
+lower gate changes nothing. `TARGET_DB` stays `None`; recovering 8 kHz phone
+recordings needs a band-limited positive set in the prompt tuning, not gain.
+
+```
+python -X utf8 scripts/eval_detector.py clips --per-source 400 --folds 4,5 --target-db -20 --out data/eval/detector
+python -X utf8 scripts/eval_detector.py external --target-db -20 --out data/eval/detector
+```
+
 ## Smoothing, measured on a stream
 
 Forty 15 s segments alternating cry and not cry (three hoyyu1 clips each),

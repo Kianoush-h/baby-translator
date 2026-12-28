@@ -45,7 +45,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app" / "backend"))
 os.environ.setdefault("BT_THREADS", "2")
-from babytranslator.detectors import LEVELS, OTHER_PROMPTS, SILENCE_DB, ClapDetector  # noqa: E402
+from babytranslator.detectors import LEVELS, OTHER_PROMPTS, SILENCE_DB, ClapDetector, level_normalise  # noqa: E402
 from babytranslator.features import extract, rms_db  # noqa: E402
 
 LAB = Path(os.environ.get("BABY_LAB", "C:/Users/ASUS/Desktop/baby-lab"))
@@ -99,16 +99,18 @@ def embed_clips(args: argparse.Namespace, det: ClapDetector) -> dict:
     """CLAP embedding of every sampled clip, cached as one npz."""
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    cache = out / f"clips_{args.per_source}_{args.seed}.npz"
+    cache = out / f"clips_{args.per_source}_{args.seed}{suffix(args)}.npz"
     if cache.exists():
         d = np.load(cache)
         return {k: d[k] for k in d.files}
     rows = sample_clips(args.per_source, args.seed)
+    if args.folds:
+        rows = [r for r in rows if int(r["fold"]) in args.folds]
     xs, levels = [], []
     for i, r in enumerate(rows):
         folder = "positive" if r["class_string"] == "positive" else "negative"
         audio = load_clip(HOYYU / "extracted" / folder / r["wav"])[: 5 * SR]
-        xs.append(det.embed(audio, SR))
+        xs.append(det.embed(level_normalise(audio, args.target_db), SR))
         levels.append(rms_db(audio))
         if i % 100 == 0:
             print(f"{i}/{len(rows)}", flush=True)
@@ -118,6 +120,16 @@ def embed_clips(args: argparse.Namespace, det: ClapDetector) -> dict:
             "fold": np.array([int(r["fold"]) for r in rows])}
     np.savez(cache, **data)
     return data
+
+
+def suffix(args: argparse.Namespace) -> str:
+    """Cache name suffix for the optional level normalisation and fold filter."""
+    s = ""
+    if getattr(args, "target_db", None) is not None:
+        s += f"_n{int(abs(args.target_db))}"
+    if getattr(args, "folds", None):
+        s += "_f" + "".join(str(f) for f in args.folds)
+    return s
 
 
 def gated(p: np.ndarray, level: np.ndarray) -> np.ndarray:
@@ -131,8 +143,10 @@ def clips(args: argparse.Namespace) -> None:
     p = gated(np.array([det.score(x)[0] for x in data["x"]]), data["level"])
     summary = summarise(data["label"], p, data["source"], args.threshold)
     summary["silence_gate_db"] = SILENCE_DB
+    summary["target_db"] = args.target_db
+    summary["folds"] = args.folds
     summary["cries_under_gate"] = int(((data["level"] < SILENCE_DB) & (data["label"] == 1)).sum())
-    Path(args.out, "clips_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    Path(args.out, f"clips_summary{suffix(args)}.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=2))
 
 
@@ -222,7 +236,8 @@ def external(args: argparse.Namespace) -> None:
 
     det = ClapDetector()
     out = Path(args.out)
-    cache = out / f"external_{args.seed}.npz"
+    out.mkdir(parents=True, exist_ok=True)
+    cache = out / f"external_{args.seed}{suffix(args)}.npz"
     if cache.exists():
         d = np.load(cache)
         data = {k: d[k] for k in d.files}
@@ -243,7 +258,7 @@ def external(args: argparse.Namespace) -> None:
             audio = load_clip(path)
             n = 5 * SR
             audio = audio[:n] if len(audio) >= n else np.pad(audio, (0, n - len(audio)))
-            xs.append(det.embed(audio, SR))
+            xs.append(det.embed(level_normalise(audio, args.target_db), SR))
             levels.append(rms_db(audio))
             labels.append(int(source.startswith("cry")))
             sources.append(source)
@@ -267,7 +282,8 @@ def external(args: argparse.Namespace) -> None:
         report["variants"][name] = {"auc": round(float(roc_auc_score(y, p)), 4), **table_at(y, p, src, args.threshold)}
     if head_path.exists():
         report["variants"]["logistic_head"] = {"auc": round(float(roc_auc_score(y, p_head)), 4), **table_at(y, p_head, src, 0.5)}
-    (out / "external_summary.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    report["target_db"] = args.target_db
+    (out / f"external_summary{suffix(args)}.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     for name, v in report["variants"].items():
         print(name, "auc", v["auc"], "overall", v["overall"])
 
@@ -365,6 +381,9 @@ def main() -> None:
     c.add_argument("--seed", type=int, default=0)
     c.add_argument("--threshold", type=float, default=ClapDetector().threshold)
     c.add_argument("--out", default="data/eval/detector")
+    c.add_argument("--target-db", type=float, default=None, help="scale windows above the gate to this RMS before CLAP")
+    c.add_argument("--folds", type=lambda v: tuple(int(x) for x in v.split(",")), default=None,
+                   help="keep only these hoyyu1 folds of the sample, e.g. 4,5")
     s = sub.add_parser("stream")
     s.add_argument("--segments", type=int, default=20, help="15 s segments per class")
     s.add_argument("--seed", type=int, default=0)
@@ -379,6 +398,7 @@ def main() -> None:
     ex.add_argument("--seed", type=int, default=0)
     ex.add_argument("--threshold", type=float, default=ClapDetector().threshold)
     ex.add_argument("--out", default="data/eval/detector")
+    ex.add_argument("--target-db", type=float, default=None)
     args = ap.parse_args()
     {"clips": clips, "stream": stream, "prompts": prompts, "external": external}[args.cmd](args)
 
