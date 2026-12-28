@@ -20,6 +20,8 @@ Browser (app/frontend)                      Server (app/backend)
 | Server | `app/backend/babytranslator/server.py` | FastAPI app, static files, WebSocket protocol |
 | Features | `app/backend/babytranslator/features.py` | Loudness, pitch, periodicity, centroid, voiced ratio |
 | Pipeline | `app/backend/babytranslator/pipeline.py` | Detector, reason classifier and stress estimator behind small interfaces |
+| Episodes | `app/backend/babytranslator/episodes.py` | Assembles cry episodes from the per-second stream; per-process store, daily summary |
+| Features | `app/frontend/features.js` | Today list, context moments, alerts, export, episode-tied confirmations; listens to `bt:message` |
 
 ## Protocol
 
@@ -27,7 +29,34 @@ Browser (app/frontend)                      Server (app/backend)
 | --- | --- | --- |
 | client → server | binary | little-endian float32 PCM, mono, 16 kHz, about one second |
 | client → server | text `reset` | clears the 30 s history for the connection |
-| server → client | JSON | `t`, `crying`, `cry_prob`, `need`, `need_conf`, `need_dist`, `mood`, `stress`, `level_db`, `f0_hz` |
+| client → server | text `context <json>` | the parent's context (`context.py` fields) |
+| client → server | text `feedback <reason> [episode_id]` | what the baby wanted; with an episode id the record carries that cry's context, distribution and clip |
+| server → client | JSON `feedback` | `saved` or `rejected`; when saved also `count`, `learning`, `episode_id`, `episodes`, `summary` |
+| server → client | JSON | `t`, `crying`, `cry_prob`, `need`, `need_conf`, `need_dist`, `mood`, `stress`, `level_db`, `f0_hz`, `context_known`, `learning`, `episode` (open cry: `id`, `seconds`, or null) |
+| server → client | JSON `episodes` | Sent when a cry episode closes: `episodes` (today, newest first), `closed` (the episode), `summary` (`count`, `crying_minutes`, `avg_stress`) |
+
+## HTTP endpoints
+
+| Method and path | Returns |
+| --- | --- |
+| `GET /api/health` | Version, sample rate, detector class, learning status |
+| `GET /api/episodes` | Today's cry episodes for this server process, newest first, with the daily summary |
+| `GET /api/episodes.csv` | Download: today's episodes and confirmations as one CSV (`kind` column: `episode` or `confirmation`) |
+
+## Cry episodes
+
+| Field | Meaning |
+| --- | --- |
+| `id` | `e1`, `e2`, … per server process |
+| `start`, `end` | Local time, ISO 8601 |
+| `duration_s` | Seconds from the first to the last crying window |
+| `peak_stress`, `mean_stress` | Over the crying windows |
+| `mood` | Mood at the most stressed moment |
+| `need`, `need_conf`, `need_dist` | Mean reason distribution over the episode; `need` is null under 0.3 |
+| `context`, `context_known` | What the parent had entered when the cry began |
+| `confirmed` | The parent's answer for this episode, if given |
+
+An episode opens on the first crying window and closes after 10 s without crying (`episodes.py`); cries shorter than 2 s are dropped. The store lives in memory for the current process.
 
 ## Swapping models
 
@@ -38,4 +67,7 @@ the server and the client do not change.
 ## Privacy
 
 Audio is processed window by window in memory and never written to disk. The
-server keeps only the per-connection 30 s feature history.
+server keeps the per-connection 30 s feature history, the last 5 s of audio,
+and the last 5 s of the most recent cry episode for up to 150 s so that a
+confirmation given after the cry stores the cry and not the silence after it.
+Only a confirmation writes audio, one clip per answer.

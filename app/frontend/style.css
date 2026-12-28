@@ -119,3 +119,36 @@ td { padding: 6px 0; font-variant-numeric: tabular-nums; }
 .choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .choices button { background: var(--card); color: var(--accent); }
 .choices button.secondary { border-color: var(--line); color: var(--muted); }
+
+/* features: today list */
+.today { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; }
+.today h2 { margin: 0 0 10px; font-size: 1rem; }
+.episodes { list-style: none; padding: 0; margin: 10px 0 0; }
+.episodes li { display: grid; grid-template-columns: 4.5em 5em 1fr auto; gap: 8px 12px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.episodes li:first-child { border-top: 0; }
+.episodes .when { font-weight: 600; }
+.episodes .dur, .episodes .peak { color: var(--muted); font-size: 0.9rem; }
+.episodes .need.confirmed { color: var(--ok); }
+.episodes .peak b { color: var(--stress); font-weight: 600; }
+.today .now { color: var(--cry); font-weight: 600; }
+@media (max-width: 480px) { .episodes li { grid-template-columns: 4.5em 1fr auto; } .episodes .dur { grid-column: 2; } }
+.export { margin: 12px 0 0; }
+a.button { display: inline-block; padding: 10px 18px; border-radius: 8px; border: 1px solid var(--accent); background: var(--card); color: var(--accent); text-decoration: none; min-height: 44px; line-height: 22px; }
+a.button:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+/* end features: today list */
+
+/* features: context moments */
+.moments { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.moments button { background: var(--card); color: var(--accent); }
+.moments button.done { background: var(--accent); color: var(--accent-ink); }
+#moments-status { margin-bottom: 8px; }
+/* end features: context moments */
+
+/* features: alerts */
+.alerts { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; }
+.alerts h2 { margin: 0 0 10px; font-size: 1rem; }
+/* end features: alerts */
+
+/* features: confirmation panel */
+.feedback .episode { color: var(--ink); font-weight: 600; }
+/* end features: confirmation panel */

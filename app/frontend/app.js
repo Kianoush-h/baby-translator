@@ -16,6 +16,7 @@ const ui = {
 let lastAnnounced = null;
 const CONTEXT_FIELDS = ["age_months", "hours_since_feed", "hours_awake", "hours_since_diaper"];
 let feedbackCount = 0;
+let feedbackEpisode = null;   // set by features.js: the episode the answer is about
 
 let audioContext, stream, socket, workletNode;
 let firstResult = false, unreachable = false;
@@ -45,7 +46,7 @@ function sendContext() {
 
 function sendFeedback(answer) {
   if (!socket || socket.readyState !== WebSocket.OPEN) return;
-  socket.send("feedback " + answer);
+  socket.send("feedback " + answer + (feedbackEpisode ? " " + feedbackEpisode : ""));
   ui.feedbackStatus.textContent = "Saving…";
 }
 
@@ -78,6 +79,8 @@ async function start() {
   socket.onopen = () => { setStatus("Connected. Loading the model, the first result takes a moment…"); sendContext(); };
   socket.onmessage = (event) => {
     const data = JSON.parse(event.data);
+    document.dispatchEvent(new CustomEvent("bt:message", { detail: data }));   // features.js listens
+    if (data.episodes) return;                                                  // rendered by features.js
     if (data.feedback) {
       feedbackCount = data.count || feedbackCount;
       if (data.learning) ui.learning.textContent = learningText(data.learning);
@@ -144,7 +147,6 @@ function render(a) {
   }
   ui.contextKnown.textContent = (a.context_known || []).join(" · ");
   ui.learning.textContent = learningText(a.learning);
-  if (a.crying) ui.feedback.hidden = false;
   ui.mood.textContent = label(a.mood);
   ui.stress.textContent = a.stress;
   ui.stressBar.style.width = `${a.stress}%`;

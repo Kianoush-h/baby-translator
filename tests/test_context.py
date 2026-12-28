@@ -41,3 +41,12 @@ def test_round_trip_dict():
          "hours_since_diaper": None, "teething_or_vaccine": False}
     assert Context.from_dict(d).to_dict() == d
     assert isinstance(Context.from_dict(d).features(), np.ndarray)
+
+
+def test_non_finite_and_huge_values_are_unknown_or_clamped():
+    ctx = Context.from_dict({"hours_since_feed": float("nan"), "hours_awake": float("inf"),
+                             "hours_since_diaper": 1e308, "age_months": -1e308})
+    assert ctx.hours_since_feed is None and ctx.hours_awake is None
+    assert ctx.hours_since_diaper == 48.0 and ctx.age_months == 0.0
+    assert Context.from_dict({"age_months": 400}).age_months == 36.0
+    assert all(np.isfinite(ctx.features()))

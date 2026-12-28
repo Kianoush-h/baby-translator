@@ -49,9 +49,27 @@
       </article>
     </section>
 
+    <!-- features: today's cry episodes (features.js) -->
+    <section class="today" id="today">
+      <h2>Today</h2>
+      <p class="hint" id="today-summary">No cries yet today.</p>
+      <ul class="episodes" id="episodes"></ul>
+      <p class="export"><a id="export" class="button secondary" href="api/episodes.csv" download>Download today as CSV</a></p>
+    </section>
+    <!-- end features: today -->
+
     <section class="context">
       <h2>About your baby</h2>
       <p class="hint">Optional. The model uses these next to the sound; it learns how much they matter from confirmations.</p>
+      <!-- features: one-tap moments (features.js keeps the hours below up to date) -->
+      <div class="moments">
+        <button type="button" class="secondary" data-moment="fed">Fed now</button>
+        <button type="button" class="secondary" data-moment="slept">Fell asleep now</button>
+        <button type="button" class="secondary" data-moment="woke">Woke up now</button>
+        <button type="button" class="secondary" data-moment="diaper">Diaper changed now</button>
+      </div>
+      <p class="hint" id="moments-status">Tap when it happens; the hours below update by themselves.</p>
+      <!-- end features: one-tap moments -->
       <div class="fields">
         <label for="age_months">Age <input id="age_months" type="number" min="0" max="36" step="0.5" inputmode="decimal"> months</label>
         <label for="hours_since_feed">Last feed <input id="hours_since_feed" type="number" min="0" max="24" step="0.25" inputmode="decimal"> h ago</label>
@@ -62,8 +80,22 @@
       </div>
     </section>
 
+    <!-- features: alerts (features.js) -->
+    <section class="alerts" id="alerts">
+      <h2>Alerts</h2>
+      <div class="fields">
+        <label class="check"><input id="alert_enabled" type="checkbox"> Alert me when crying starts</label>
+        <label class="check"><input id="alert_sound" type="checkbox"> Soft sound too</label>
+      </div>
+      <p class="hint" id="alert-status">Off. When on, a notification is shown if this page is in the background.</p>
+    </section>
+    <!-- end features: alerts -->
+
     <section class="feedback" id="feedback" hidden>
       <h2 id="feedback-title">What did your baby want?</h2>
+      <!-- features: which cry the question is about (features.js) -->
+      <p class="hint episode" id="feedback-episode"></p>
+      <!-- end features -->
       <p class="hint">One tap teaches the model. Only the last few seconds of the cry are saved with your answer.</p>
       <div class="choices" role="group" aria-labelledby="feedback-title">
         <button data-answer="hungry">Hungry</button>
@@ -102,5 +134,6 @@
     </footer>
   </main>
   <script src="app.js"></script>
+  <script src="features.js"></script>
 </body>
 </html>

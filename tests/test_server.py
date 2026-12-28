@@ -19,6 +19,7 @@ def test_index_and_assets_are_served():
     assert "Baby Translator" in client.get("/").text
     assert client.get("/app.js").status_code == 200
     assert client.get("/worklet.js").status_code == 200
+    assert client.get("/features.js").status_code == 200
 
 
 def test_websocket_returns_one_analysis_per_window():
@@ -64,4 +65,125 @@ def test_context_frame_is_echoed_and_feedback_is_stored(tmp_path, monkeypatch):
         assert ws.receive_json() == {"feedback": "rejected"}
     records = list(tmp_path.glob("*.jsonl"))
     assert len(records) == 1
+    assert len(list(tmp_path.glob("*.wav"))) == 1
+
+
+def fresh_episode_store(monkeypatch):
+    from babytranslator import server
+    from babytranslator.episodes import EpisodeStore
+    store = EpisodeStore()
+    monkeypatch.setattr(server, "EPISODES", store)
+    return store
+
+
+def stream(ws, windows):
+    """Send windows one by one; return the message that answered each."""
+    out = []
+    for w in windows:
+        ws.send_bytes(w.astype("<f4").tobytes())
+        out.append(ws.receive_json())
+    return out
+
+
+def stream_until_closed(ws, windows):
+    """Send windows; return their analyses plus the one episodes message among them."""
+    out = stream(ws, windows)
+    out.append(ws.receive_json())                    # the closing window answered twice
+    assert sum(1 for m in out if "episodes" in m) == 1
+    return out
+
+
+def test_episode_message_follows_a_cry_and_the_endpoint_lists_it(monkeypatch):
+    store = fresh_episode_store(monkeypatch)
+    assert client.get("/api/episodes").json() == {"day": store.summary()["day"], "episodes": [], "summary": store.summary()}
+    with client.websocket_connect("/ws") as ws:
+        ws.send_text('context {"hours_since_feed": 2}')
+        last = stream(ws, [cry_like()] * 4)[-1]
+        assert last["crying"] is True
+        assert last["episode"]["id"] == "e1" and last["episode"]["seconds"] >= 3
+        # the cry stops; after the 10 s gap one extra message closes the episode
+        messages = stream_until_closed(ws, [silence()] * 14)
+    msg = next(m for m in messages if "episodes" in m)
+    assert msg["closed"]["id"] == "e1" and msg["closed"]["duration_s"] >= 3
+    assert msg["closed"]["context"]["hours_since_feed"] == 2
+    assert msg["episodes"][0] == msg["closed"]
+    assert msg["summary"]["count"] == 1
+    assert all(m["episode"] is None for m in messages[-3:] if "crying" in m)
+    body = client.get("/api/episodes").json()
+    assert body["episodes"][0]["id"] == "e1" and body["summary"]["count"] == 1
+
+
+def test_open_episode_is_stored_when_the_connection_ends(monkeypatch):
+    store = fresh_episode_store(monkeypatch)
+    with client.websocket_connect("/ws") as ws:
+        stream(ws, [cry_like()] * 3)
+    assert [e["id"] for e in store.today()] == ["e1"]
+    assert store.today()[0]["duration_s"] >= 2
+
+
+def test_bad_context_numbers_never_reach_the_episode_record_or_the_csv(monkeypatch):
+    store = fresh_episode_store(monkeypatch)
+    with client.websocket_connect("/ws") as ws:
+        ws.send_text('context {"hours_since_feed": NaN, "hours_awake": Infinity, "hours_since_diaper": 1e308, "age_months": -Infinity}')
+        stream(ws, [cry_like()] * 3)
+    ep = store.today()[0]
+    assert ep["context"]["hours_since_feed"] is None and ep["context"]["hours_awake"] is None
+    assert ep["context"]["hours_since_diaper"] == 48.0 and ep["context"]["age_months"] is None
+    text = client.get("/api/episodes").text + client.get("/api/episodes.csv").text
+    for bad in ("NaN", "Infinity", "inf", "1e+308", "1e308"):
+        assert bad not in text
+
+
+def test_csv_download_has_episodes_and_confirmations(tmp_path, monkeypatch):
+    from babytranslator import server
+    from babytranslator.feedback import FeedbackStore
+    from babytranslator.reasons import PersonalReasonModel
+    store = fresh_episode_store(monkeypatch)
+    feedback = FeedbackStore(tmp_path)
+    monkeypatch.setattr(server, "FEEDBACK", feedback)
+    monkeypatch.setattr(server, "REASONS", PersonalReasonModel(feedback))
+    empty = client.get("/api/episodes.csv")
+    assert empty.status_code == 200 and empty.headers["content-type"].startswith("text/csv")
+    assert empty.headers["content-disposition"].startswith('attachment; filename="baby-translator-')
+    assert empty.text.strip().startswith("kind,id,start,end,duration_s")
+    with client.websocket_connect("/ws") as ws:
+        ws.send_text('context {"age_months": 3}')
+        stream(ws, [cry_like()] * 3)
+        ws.send_text("feedback tired")
+        assert ws.receive_json()["feedback"] == "saved"
+    rows = client.get("/api/episodes.csv").text.strip().split("\n")
+    assert len(rows) == 3
+    assert rows[1].startswith("episode,e1,") and ",3.0," in rows[1]
+    assert rows[2].startswith("confirmation,") and ",tired,3.0," in rows[2]
+    assert store.today()[0]["id"] == "e1"
+
+
+def test_answer_is_tied_to_the_episode_and_keeps_the_cry_clip(tmp_path, monkeypatch):
+    import soundfile as sf
+    from babytranslator import server
+    from babytranslator.feedback import FeedbackStore
+    from babytranslator.reasons import PersonalReasonModel
+    store = fresh_episode_store(monkeypatch)
+    feedback = FeedbackStore(tmp_path)
+    monkeypatch.setattr(server, "FEEDBACK", feedback)
+    monkeypatch.setattr(server, "REASONS", PersonalReasonModel(feedback))
+    with client.websocket_connect("/ws") as ws:
+        ws.send_text('context {"hours_since_feed": 3}')
+        stream(ws, [cry_like()] * 4)
+        ws.send_text('context {"hours_since_feed": 0}')          # fed after the cry
+        messages = stream_until_closed(ws, [silence()] * 14)
+        closed = next(m["closed"] for m in messages if "closed" in m)
+        ws.send_text(f"feedback hungry {closed['id']}")
+        reply = ws.receive_json()
+        assert reply["feedback"] == "saved" and reply["episode_id"] == closed["id"]
+        assert reply["episodes"][0]["confirmed"] == "hungry"
+        ws.send_text("feedback tired e404")                      # unknown episode: kept, no audio
+        assert ws.receive_json()["feedback"] == "saved"
+    records = [__import__("json").loads(line) for line in open(next(tmp_path.glob("*.jsonl")), encoding="utf-8")]
+    assert records[0]["episode_id"] == closed["id"]
+    assert records[0]["context"]["hours_since_feed"] == 3          # the context at the time of the cry
+    audio, sr = sf.read(tmp_path / records[0]["audio"])
+    assert sr == SAMPLE_RATE and abs(audio).max() > 0.1            # the cry, not the silence after it
+    assert records[1]["episode_id"] == "e404" and records[1]["audio"] is None
+    assert store.get(closed["id"]).confirmed == "hungry"
     assert len(list(tmp_path.glob("*.wav"))) == 1
