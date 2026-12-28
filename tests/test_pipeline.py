@@ -76,3 +76,31 @@ def test_stress_falls_back_after_the_cry_stops():
 def test_any_window_length_is_accepted(seconds):
     result = Pipeline(sr=SR).analyse(cry_like(seconds))
     assert result.t == pytest.approx(seconds, abs=0.1)
+
+
+class _ArousalDetector:
+    """Always crying, with a fixed model arousal, to test the mood rule."""
+
+    def __init__(self, arousal: float):
+        self.last_arousal = arousal
+        self.threshold = 0.5
+
+    def cry_probability(self, audio, sr, feats):
+        return 1.0
+
+
+def test_long_low_arousal_cry_is_fussy_not_distressed():
+    p = Pipeline(detector=_ArousalDetector(0.1), sr=SR)
+    for _ in range(30):
+        result = p.analyse(cry_like(level=0.05))   # quiet, steady, fully voiced tone
+    assert result.crying
+    assert result.mood == "fussy"
+    assert 25 <= result.stress < 60
+
+
+def test_high_arousal_cry_is_distressed_within_seconds():
+    p = Pipeline(detector=_ArousalDetector(1.0), sr=SR)
+    for _ in range(5):
+        result = p.analyse(cry_like(level=0.5))
+    assert result.mood == "distressed"
+    assert result.stress > 60

@@ -21,10 +21,11 @@ documented so the improvement round can calibrate it against real recordings.
 Acoustic arousal = 0.3 pitch + 0.15 spread + 0.2 loudness + 0.2 roughness + 0.15 burst.
 With the CLAP detector active, arousal = half acoustic, half model.
 
-Stress = 100 × (0.45 × cry share + 0.55 × arousal × min(1, 3 × cry share)).
+Stress = 100 × (0.25 × cry share + 0.75 × arousal × min(1, 3 × cry share)).
 
-Mood: calm when the cry share is under 0.1, fussy when stress is under 45,
-otherwise distressed.
+Mood: calm when the cry share is under 0.1, fussy when the arousal is under
+0.45, otherwise distressed. Duration raises the stress number; only arousal
+makes the mood "distressed".
 
 ## Why these inputs
 
@@ -55,17 +56,20 @@ no-pain cry at the same pitch; rho is Spearman against the listeners' mean.
 | Acoustic arousal with roughness | 0.24 | 0.30 | 0.62 | 25 / 40 | 0.47 |
 | Total arousal with roughness | 0.45 | 0.50 | 0.70 | 29 / 40 | 0.57 |
 | Stress, as first shipped | 63 | 62 | 0.49 | 21 / 40 | 0.09 |
-| Stress with roughness | 60 | 60 | 0.52 | 20 / 40 | 0.20 |
+| Stress with roughness, 0.45 cry share + 0.55 arousal | 60 | 60 | 0.52 | 20 / 40 | 0.20 |
+| Stress as now shipped, 0.25 cry share + 0.75 arousal | 53 | 55 | 0.61 | 23 / 40 | 0.43 |
 
 What changed: the voiced share ran against pain (pain cries are rougher,
 which is also the Fauchon paper's finding), so it now enters inverted as
-roughness; same weight. What did not change and is recorded as open: the
-stress total is dominated by the cry share, which carries no pain
-information on these stimuli, so stress itself still does not separate pain
-from no pain (AUC 0.52) and 35 of the 40 no-pain cries were labelled
-"distressed" because they lasted (33 after the change). Loudness cannot be judged here (the stimuli
-are level-normalised). Calibrating the cry-share weight and the mood
-thresholds needs recordings with a known timeline, not resynthesised clips.
+roughness; same weight. The cry share, which carries no pain information
+here, went from 0.45 to 0.25 of the stress and the mood now follows the
+arousal: no-pain cries labelled "distressed" fell from 35 of 40 to 22 of 40,
+pain cries from 36 to 30. What stays open: the model arousal sits near 0.67
+for every real cry, so the total arousal of a no-pain cry (about 0.45) is at
+the mood threshold, and the within-baby count (23 of 40) says the stress
+number still barely ranks a baby's pain cry above its own no-pain cry.
+Loudness cannot be judged here (the stimuli are level-normalised). The next
+calibration needs recordings with a known timeline, not resynthesised clips.
 
 ```
 python -X utf8 scripts/eval_stress.py --out data/eval/stress

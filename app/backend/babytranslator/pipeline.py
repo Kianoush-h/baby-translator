@@ -77,6 +77,11 @@ class UnknownReason:
         return {r: 1.0 / len(REASONS) for r in REASONS}
 
 
+# Mood: a crying baby is "distressed" when the arousal, not the duration of
+# the crying, is high (docs/STRESS.md).
+DISTRESSED_AROUSAL = 0.45
+
+
 @dataclass
 class StressEstimator:
     """Stress 0..100 and mood over the last 30 s. See docs/STRESS.md.
@@ -109,10 +114,10 @@ class StressEstimator:
             arousal = 0.5 * acoustic + 0.5 * float(np.mean(self._model))
         else:
             arousal = acoustic
-        stress = 100.0 * (0.45 * cry_share + 0.55 * arousal * min(1.0, cry_share * 3))
+        stress = 100.0 * (0.25 * cry_share + 0.75 * arousal * min(1.0, cry_share * 3))
         if cry_share < 0.1:
             mood = "calm"
-        elif stress < 45:
+        elif arousal < DISTRESSED_AROUSAL:
             mood = "fussy"
         else:
             mood = "distressed"
