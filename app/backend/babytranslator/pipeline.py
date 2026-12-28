@@ -76,7 +76,7 @@ class StressEstimator:
 
     Ingredients, each 0..1:
     - cry share: fraction of the last 30 s that was crying
-    - acoustic arousal: pitch height and spread, loudness, voiced share, burst rate
+    - acoustic arousal: pitch height and spread, loudness, roughness, burst rate
     - model arousal: the detector's fuss / cry / scream mix when it provides one
     """
 
@@ -118,10 +118,12 @@ class StressEstimator:
         pitch = _clip01((float(np.median(f0)) - 300.0) / 400.0)
         spread = _clip01(float(np.percentile(f0, 75) - np.percentile(f0, 25)) / 250.0) if len(f0) > 1 else 0.0
         loud = _clip01((float(np.mean(self._db)) + 30.0) / 25.0)
-        voiced = _clip01(float(np.mean(self._voiced)) / 0.7)
+        # Pain cries are rougher, less periodic, than no-pain cries (Fauchon set,
+        # docs/STRESS.md), so the voiced share enters inverted.
+        rough = _clip01(1.0 - float(np.mean(self._voiced)) / 0.7)
         bursts = sum(1 for a, b in zip(list(self._cry)[:-1], list(self._cry)[1:]) if a == 0 and b == 1)
         burst = _clip01(bursts / 4.0)
-        return 0.3 * pitch + 0.15 * spread + 0.2 * loud + 0.2 * voiced + 0.15 * burst
+        return 0.3 * pitch + 0.15 * spread + 0.2 * loud + 0.2 * rough + 0.15 * burst
 
 
 class Pipeline:
