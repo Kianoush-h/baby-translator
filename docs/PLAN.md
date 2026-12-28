@@ -44,3 +44,18 @@ the final result before it is called done.
 | --- | --- | --- |
 | 2026-12-27 | Python 3.12 virtual environments through `uv` | Audio libraries do not yet support Python 3.14 |
 | 2026-12-27 | CPU-only inference locally | The development laptop has a 2 GB GPU |
+| 2026-12-28 | No population reason model is shown to the parent | Across babies the cause of a cry is at chance on EnesBabyCries1; a head is loaded only if it beats chance on unseen babies |
+| 2026-12-28 | Reason is learnt per baby from confirmations plus the parent's context | The only signal that is above chance, recording-disjoint 0.41 |
+| 2026-12-28 | Stress card is labelled Cry intensity | Pain versus no-pain AUC is 0.61 on pain-rated recordings; the index is honest as intensity, not as pain |
+| 2026-12-28 | Zero-shot CLAP detector kept; supervised head not shipped | Head raised 8 kHz phone recall 0.72 to 0.83 but false alarms on farm animals rose to 4.2 percent |
+
+## Round 1 result
+
+| Area | Verdict | Branches |
+| --- | --- | --- |
+| Accuracy | Approve | round1/accuracy, round1/accuracy-2 |
+| Features | Approve | round1/features, round1/features-2 |
+| Usability | Approve | round1/usability, round1/usability-2 |
+| Robustness | Approve | round1/robustness, round1/robustness-2 |
+
+Merged into master on 28 December 2026 with 92 tests passing.
