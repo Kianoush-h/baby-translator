@@ -239,3 +239,30 @@ def test_each_connection_has_its_own_rolling_buffer(monkeypatch):
     assert a is not b and a.weights is b.weights is shared.weights
     a.absorb(np.ones(SAMPLE_RATE, dtype=np.float32), SAMPLE_RATE)
     assert len(b._buffer) == 0
+
+
+class StatefulDetector:
+    """Remembers its own windows, like the CLAP rolling buffer; fresh() starts empty."""
+
+    def __init__(self):
+        self.levels = []
+
+    def fresh(self):
+        return StatefulDetector()
+
+    def cry_probability(self, audio, sr, feats):
+        self.levels.append(feats.rms_db)
+        return 0.9 if np.mean(self.levels[-3:]) > -40 else 0.0
+
+
+def test_two_connections_hear_only_their_own_audio(monkeypatch):
+    """A loud and a silent client interleaved: neither sees the other's windows."""
+    from babytranslator import server
+    monkeypatch.setattr(server, "DETECTOR", StatefulDetector())
+    with client.websocket_connect("/ws") as loud, client.websocket_connect("/ws") as quiet:
+        for _ in range(4):
+            loud.send_bytes(cry_like().astype("<f4").tobytes())
+            quiet.send_bytes(silence().astype("<f4").tobytes())
+            a, b = loud.receive_json(), quiet.receive_json()
+        assert a["crying"] is True and b["crying"] is False
+        assert a["frame"] == 4 and b["frame"] == 4 and a["t"] == 4.0 and b["t"] == 4.0
