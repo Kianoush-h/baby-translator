@@ -22,6 +22,7 @@ from .context import REASONS, Context
 ANSWERS = frozenset(REASONS) | {"unknown"}
 SAFE_NAME = re.compile(r"^[a-z]+$")
 SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")   # episode ids like e12
+SAFE_CLIP = re.compile(r"^[0-9]{8}-[0-9]{6}-[a-z]+(-[0-9]+)?\.wav$")   # clip names this store writes
 MAX_CLIP_S = 10.0            # longest audio kept with one confirmation
 MAX_EMBEDDING = 2048         # longest embedding stored
 MAX_DIST_KEYS = 16
@@ -72,6 +73,34 @@ class FeedbackStore:
             return []
         with open(path, encoding="utf-8") as fh:
             return [json.loads(line) for line in fh if line.strip()]
+
+    def last(self) -> dict | None:
+        """The most recent confirmation, or None."""
+        for path in sorted(self.root.glob("*.jsonl"), reverse=True) if self.root.exists() else []:
+            lines = [line for line in open(path, encoding="utf-8") if line.strip()]
+            if lines:
+                return json.loads(lines[-1])
+        return None
+
+    def delete_last(self) -> dict | None:
+        """Remove the most recent confirmation and its clip; returns the record or None."""
+        if not self.root.exists():
+            return None
+        for path in sorted(self.root.glob("*.jsonl"), reverse=True):
+            lines = [line for line in open(path, encoding="utf-8") if line.strip()]
+            if not lines:
+                path.unlink()
+                continue
+            record = json.loads(lines[-1])
+            if len(lines) > 1:
+                path.write_text("".join(lines[:-1]), encoding="utf-8")
+            else:
+                path.unlink()
+            clip = record.get("audio")
+            if clip and SAFE_CLIP.match(clip) and (self.root / clip).exists():
+                (self.root / clip).unlink()
+            return record
+        return None
 
     def delete_all(self) -> dict:
         """Remove every confirmation record and clip. Returns what was removed."""

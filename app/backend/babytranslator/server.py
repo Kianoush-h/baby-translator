@@ -18,6 +18,9 @@ Protocol
 - When an episode closes the server sends {"episodes": [...], "closed": {...},
   "summary": {...}}; GET /api/episodes returns the same for today and
   GET /api/episodes.csv downloads today's episodes and confirmations.
+- DELETE /api/feedback/last undoes the most recent confirmation (record, clip
+  and the episode's answer) and refits the personal model; DELETE /api/feedback
+  removes them all.
 - Problems are reported as {"error": <code>, "message": <text>}; the connection
   stays open.
 
@@ -36,7 +39,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import numpy as np
-from fastapi import Depends, FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -141,6 +144,21 @@ def delete_feedback() -> dict:
     removed = FEEDBACK.delete_all()
     REASONS.refresh()
     return {"deleted": removed, "count": FEEDBACK.count(), "learning": REASONS.status()}
+
+
+@app.delete("/api/feedback/last", dependencies=[Depends(guard_request)])
+def delete_last_feedback() -> dict:
+    """Undo the most recent confirmation: its record and clip go, the episode loses its answer, the model refits."""
+    record = FEEDBACK.delete_last()
+    if record is None:
+        raise HTTPException(status_code=404, detail={"error": "nothing_to_undo", "message": "No confirmation to undo"})
+    if record.get("episode_id"):
+        EPISODES.confirm(record["episode_id"], None)
+    REASONS.refresh()
+    return {"undone": {"time": record.get("time"), "answer": record.get("answer"),
+                       "episode_id": record.get("episode_id")},
+            "count": FEEDBACK.count(), "learning": REASONS.status(),
+            "episodes": EPISODES.today(), "summary": EPISODES.summary()}
 
 
 def episodes_message(closed) -> dict:

@@ -33,6 +33,10 @@ session to prove it.
 - In the app's server: `curl -X DELETE http://127.0.0.1:8000/api/feedback`
   removes every record and clip and forgets the personal model. With a token:
   add `-H "Authorization: Bearer <token>"`.
+- One wrong tap: `curl -X DELETE http://127.0.0.1:8000/api/feedback/last`
+  (the "Undo last answer" button in the app) removes the newest record and its
+  clip, clears that episode's answer and refits the personal model; 404 when
+  there is nothing to undo.
 - By hand: delete the folder `data/feedback/`. Nothing else holds the data.
 - `GET /api/feedback` shows how many records exist and their size, never their
   content.

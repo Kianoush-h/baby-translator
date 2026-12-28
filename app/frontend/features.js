@@ -293,6 +293,7 @@
     clearTimeout(panelTimer);
     panelTimer = null;
     panel.hidden = true;
+    undo.hidden = true;                 // declared below; only ever called after this script has run
     el("feedback-episode").textContent = "";
     if (typeof feedbackEpisode !== "undefined") feedbackEpisode = null;
   }
@@ -306,13 +307,53 @@
     panelTimer = setTimeout(hidePanel, PANEL_TTL_MS);
   }
 
+  // Undo: one button under the status line, shown once an answer has been saved.
+  // DELETE api/feedback/last removes the record and its clip, clears the
+  // episode's answer and refits the personal model; the reply carries the
+  // learning state and today's list, which are re-rendered here.
+  const UNDO_WINDOW_MS = 20000;
+  const undo = document.createElement("button");
+  undo.type = "button";
+  undo.className = "secondary undo";
+  undo.textContent = "Undo last answer";
+  undo.hidden = true;
+  el("feedback-status").insertAdjacentElement("afterend", undo);
+
+  function showLearning(learning) {
+    if (learning && typeof learningText === "function") el("learning").textContent = learningText(learning);
+  }
+
+  undo.addEventListener("click", async () => {
+    undo.disabled = true;
+    el("feedback-status").textContent = "Removing…";
+    try {
+      const res = await fetch("api/feedback/last", { method: "DELETE", headers: typeof AUTH_HEADERS !== "undefined" ? AUTH_HEADERS : {} });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        el("feedback-status").textContent = res.status === 404 ? "Nothing to undo." : "Could not remove it.";
+      } else {
+        if (typeof feedbackCount !== "undefined") feedbackCount = body.count || 0;
+        showLearning(body.learning);
+        if (body.episodes) renderToday(body.episodes, body.summary);
+        el("feedback-status").textContent = `Removed your answer${body.undone && body.undone.answer ? ` (${name(body.undone.answer)})` : ""}. You can answer again.`;
+        undo.hidden = true;
+        clearTimeout(panelTimer);
+        panelTimer = setTimeout(hidePanel, PANEL_TTL_MS);
+      }
+    } catch (err) {
+      el("feedback-status").textContent = "Could not reach the server.";
+    }
+    undo.disabled = false;
+  });
+
   document.addEventListener("bt:message", (event) => {
     const d = event.detail;
-    if (d.closed) askAbout(d.closed);
+    if (d.closed) { undo.hidden = true; askAbout(d.closed); }
     if (d.feedback === "saved") {
       if (d.episodes) renderToday(d.episodes, d.summary);
+      undo.hidden = false;
       clearTimeout(panelTimer);
-      panelTimer = setTimeout(hidePanel, 1500);     // leaves time to read "Saved"
+      panelTimer = setTimeout(hidePanel, UNDO_WINDOW_MS);     // time to read "Saved" and to undo a wrong tap
     }
   });
 })();

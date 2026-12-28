@@ -96,7 +96,8 @@ class EpisodeStore:
     def get(self, episode_id: str) -> Episode | None:
         return next((e for e in self._episodes if e.id == episode_id), None)
 
-    def confirm(self, episode_id: str, answer: str) -> bool:
+    def confirm(self, episode_id: str, answer: str | None) -> bool:
+        """Set the parent's answer on an episode; None removes it (undo)."""
         episode = self.get(episode_id)
         if episode is None:
             return False
