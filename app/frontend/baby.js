@@ -131,7 +131,8 @@
         const res = await fetch("api/feedback", { method: "DELETE", headers: headers() });
         const body = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(String(res.status));
-        if (privacyStatus) privacyStatus.textContent = `Deleted. The model starts again.${body.deleted ? ` ${body.deleted} confirmation${body.deleted === 1 ? "" : "s"} removed.` : ""}`;
+        const removed = body.deleted && typeof body.deleted === "object" ? Number(body.deleted.records) || 0 : Number(body.deleted) || 0;
+        if (privacyStatus) privacyStatus.textContent = `Deleted. The model starts again.${removed ? ` ${removed} confirmation${removed === 1 ? "" : "s"} removed.` : ""}`;
         toast("Deleted");
         if (body.learning) {
           setLearning(body.learning);

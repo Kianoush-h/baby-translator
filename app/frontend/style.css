@@ -350,7 +350,7 @@ input::placeholder { color: var(--fg-2); opacity: 1; }
 .profile-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-3); align-items: end; }
 @media (max-width: 399px) { .profile-row { grid-template-columns: 1fr; } }
 .learning-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-3); align-items: center; }
-@media (max-width: 399px) { .learning-head { grid-template-columns: 1fr; justify-items: center; text-align: center; } }
+@media (max-width: 339px) { .learning-head { grid-template-columns: 1fr; justify-items: center; } }
 .learning-head .ring.learning { margin: 0; }
 #learning { margin-top: 0; }
 .context-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; }
