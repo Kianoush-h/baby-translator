@@ -88,3 +88,20 @@ detector whenever the weights are present; the heuristic is a fallback.
 
 Manual checks were done in a browser against a running server, killing and
 restarting the server process between steps.
+
+## Re-check on the merged app
+
+`round1/merge` after the accuracy, features, usability and robustness
+branches were combined (81 tests), CLAP detector, same laptop and method:
+
+| Check | Result |
+| --- | --- |
+| One client, 1 s per window, 60 windows | 0.66 s mean, p95 0.94 s, nothing skipped |
+| One client, 0.4 s per window, 40 windows | 1.1 s mean, bounded, 21 skipped |
+| Two concurrent clients, one cry one near-silence, 12 windows each | cry client flagged from window 4 on (cry_prob 0.81 to 0.87), quiet client 0.0 throughout, frames 1 to 12 on both, nothing skipped: buffers are per connection |
+| `/api/episodes`, `/api/episodes.csv`, `/api/feedback`, `/api/access` | 200 same origin, 403 from another origin; 400 on an unknown Host |
+| Failure and privacy suites with `BT_DETECTOR=clap` | 23 passed |
+| `detectors.py` after the accuracy merge | shared `ClapWeights` with the lock, `fresh()` per connection, load error kept for `/api/health`; `embed`, `score`, `text_embeddings` layered on top |
+
+Added `test_two_connections_hear_only_their_own_audio` so the per-connection
+state is guarded by a test, not only by this measurement.
