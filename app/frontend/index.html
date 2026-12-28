@@ -17,10 +17,15 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="preload" href="fonts/atkinson-400.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="preload" href="fonts/atkinson-700.ttf" as="font" type="font/ttf" crossorigin>
+  <!-- Stylesheet order (docs/design/SPEC.md, section 9): tokens, components, layout, charts. -->
+  <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="layout.css">
+  <link rel="stylesheet" href="charts.css">
 </head>
-<body>
-  <!-- Icon sprite: one stroke width, currentColor, drawn inline so the page works offline. -->
+<body data-tab="live">
+  <!-- Icon sprite: one stroke width, currentColor, drawn inline so the page works offline and
+       samples.js's href="#i-play" keeps resolving. icons.svg (POLISH) carries the same names. -->
   <svg class="sprite" aria-hidden="true" focusable="false">
     <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></symbol>
     <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
@@ -34,114 +39,415 @@
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></symbol>
     <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/></symbol>
     <symbol id="i-baby" viewBox="0 0 24 24"><circle cx="12" cy="9" r="5"/><path d="M12 4V2M5 20a7 7 0 0 1 14 0"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></symbol>
     <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-bottle" viewBox="0 0 24 24"><path d="M10 2.5h4v3h-4zM9 5.5h6l1 3v11a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-11z"/><path d="M8 13h8"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></symbol>
+    <symbol id="i-diaper" viewBox="0 0 24 24"><path d="M3 7h18v3a9 9 0 0 1-18 0z"/><path d="M3 10a9 9 0 0 0 18 0"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.5"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4"/></symbol>
   </svg>
 
   <div class="app">
-    <header class="top">
+    <!-- Sidebar on laptops; on phones its parts become the top header, the dock and the tab bar. -->
+    <aside class="sidebar" id="sidebar">
       <div class="brand">
         <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="currentColor"/><path d="M14 40c4-10 10-16 18-16s14 6 18 16" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><circle cx="32" cy="24" r="4" fill="#fff"/></svg>
-        <div>
+        <div class="brand-text">
           <h1>Baby Translator</h1>
           <p class="sub">Live cry detection, cry intensity and mood from the microphone.</p>
         </div>
+        <!-- nav.js parks the status pill here on phones while Live is open -->
+        <div class="pill-slot" id="pill-slot-top"></div>
       </div>
-      <p id="status-pill" class="pill" data-state="off"><span class="dot" aria-hidden="true"></span><span id="status-word">Off</span></p>
-      <!-- Start and Stop: in the header on wide screens, a fixed bottom bar on phones. -->
-      <div class="controls">
-        <button id="start" class="primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span>Start listening</span></button>
-        <button id="stop" class="secondary" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-stop"/></svg><span>Stop</span></button>
+
+      <!-- Dock: Start and Stop, always reachable. Fixed above the tab bar on phones, under the pill on laptops. -->
+      <div class="dock" id="dock">
+        <div class="pill-slot" id="pill-slot-dock">
+          <p id="status-pill" class="pill" data-state="off"><span class="dot" aria-hidden="true"></span><span id="status-word">Off</span></p>
+        </div>
+        <div class="controls">
+          <button id="start" class="primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span>Start listening</span></button>
+          <button id="stop" class="secondary" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-stop"/></svg><span>Stop</span></button>
+        </div>
       </div>
-    </header>
 
-    <p id="status" class="status" role="status">Microphone off. Press Start to begin.</p>
+      <!-- nav.js parks the status sentence here on laptops -->
+      <div class="status-slot" id="status-slot-side"></div>
 
-    <p class="explain" id="explain">It hears whether your baby is crying and how intense the cry is; the reason is only a guess, and it gets better once you confirm a few cries. Nothing is recorded: the sound is analysed as it comes in and never stored, and this is not medical advice.</p>
+      <nav class="tabbar" id="tabbar" role="tablist" aria-label="Sections">
+        <button type="button" class="tab" id="nav-live" role="tab" aria-selected="true" aria-controls="tab-live" data-tab="live"><svg class="icon" aria-hidden="true"><use href="#i-ear"/></svg><span>Live</span></button>
+        <button type="button" class="tab" id="nav-today" role="tab" aria-selected="false" aria-controls="tab-today" data-tab="today" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><span>Today</span></button>
+        <button type="button" class="tab" id="nav-baby" role="tab" aria-selected="false" aria-controls="tab-baby" data-tab="baby" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#i-baby"/></svg><span>Baby</span></button>
+        <button type="button" class="tab" id="nav-settings" role="tab" aria-selected="false" aria-controls="tab-settings" data-tab="settings" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg><span>Settings</span></button>
+      </nav>
 
-    <p id="announce" class="visually-hidden" role="status" aria-live="polite"></p>
+      <footer class="side-foot foot">
+        <p>Audio is analysed live and is not stored. This is an early research build, not medical advice.</p>
+      </footer>
+    </aside>
 
-    <div class="layout">
-      <div class="col-main">
-        <!-- Live listening strip: the sound level of the last 30 seconds -->
-        <section class="strip" aria-labelledby="h-listen">
-          <div class="strip-head">
-            <h2 id="h-listen"><svg class="icon" aria-hidden="true"><use href="#i-ear"/></svg>Listening</h2>
-            <p class="strip-level"><span id="level-now">—</span> <span class="unit">dBFS</span></p>
+    <main class="content" id="content">
+      <p id="announce" class="visually-hidden" role="status" aria-live="polite"></p>
+
+      <!-- ================= Live ================= -->
+      <section class="panel" id="tab-live" role="tabpanel" aria-labelledby="nav-live" tabindex="0">
+        <p class="explain" id="explain">It hears whether your baby is crying and how intense the cry is; the reason is only a guess, and it gets better once you confirm a few cries. Nothing is recorded: the sound is analysed as it comes in and never stored, and this is not medical advice.</p>
+
+        <!-- nav.js parks the status sentence here on phones -->
+        <div class="status-slot" id="status-slot-live">
+          <p id="status" class="status" role="status">Microphone off. Press Start and keep the phone within a few metres of your baby.</p>
+        </div>
+
+        <div class="panel-grid">
+          <div class="col-a">
+            <!-- Hero: the four live indicators re-arranged; their SVG and ids are unchanged (dashboard.js). -->
+            <section class="hero card raised" id="hero" aria-label="Live indicators">
+              <div class="hero-dials">
+                <article class="ind ind-cry" id="card-cry" aria-labelledby="h-cry">
+                  <h2 id="h-cry">Crying</h2>
+                  <div class="ring" data-state="quiet">
+                    <svg viewBox="0 0 120 120" aria-hidden="true">
+                      <circle class="ring-track" cx="60" cy="60" r="50"/>
+                      <circle class="ring-pulse" cx="60" cy="60" r="56"/>
+                      <circle class="ring-arc" id="cry-arc" cx="60" cy="60" r="50" pathLength="100"/>
+                    </svg>
+                    <div class="ring-centre">
+                      <p class="value" id="crying">No</p>
+                      <p class="pct" id="cry-pct">0%</p>
+                    </div>
+                  </div>
+                  <p class="hint" id="cry-hint">Quiet, nothing to judge</p>
+                </article>
+
+                <article class="ind ind-stress" id="card-stress" aria-labelledby="h-stress">
+                  <h2 id="h-stress">Cry intensity</h2>
+                  <div class="arc">
+                    <svg viewBox="0 0 120 104" aria-hidden="true">
+                      <path class="arc-track" d="M26.06 93.94 A48 48 0 1 1 93.94 93.94"/>
+                      <path class="arc-fill" id="stress-bar" d="M26.06 93.94 A48 48 0 1 1 93.94 93.94" pathLength="100"/>
+                      <text class="arc-end" x="22" y="106">0</text>
+                      <text class="arc-end" x="90" y="106">100</text>
+                    </svg>
+                    <div class="arc-centre">
+                      <p class="value"><span id="stress">0</span><span class="unit">/100</span></p>
+                    </div>
+                  </div>
+                  <p class="hint" id="stress-hint">How rough and unsteady the cry sounds over 30 s. Not a measure of pain.</p>
+                </article>
+              </div>
+
+              <article class="ind ind-mood" id="card-mood" aria-labelledby="h-mood">
+                <h2 id="h-mood" class="visually-hidden">Mood</h2>
+                <div class="mood-row">
+                  <div class="pill mood" id="mood-pill" data-mood="calm"><span class="shape" aria-hidden="true"></span><p class="value" id="mood">Calm</p></div>
+                  <div class="scale" data-mood="calm">
+                    <div class="scale-track" aria-hidden="true">
+                      <span class="seg seg-calm"></span><span class="seg seg-fussy"></span><span class="seg seg-distressed"></span>
+                      <span class="marker" id="mood-marker"></span>
+                    </div>
+                    <ol class="scale-labels" aria-hidden="true">
+                      <li class="l-calm"><span class="shape"></span>Calm</li>
+                      <li class="l-fussy"><span class="shape"></span>Fussy</li>
+                      <li class="l-distressed"><span class="shape"></span>Distressed</li>
+                    </ol>
+                  </div>
+                </div>
+              </article>
+
+              <article class="ind ind-need hero-guess" id="card-need" aria-labelledby="h-need">
+                <h2 id="h-need">Best guess</h2>
+                <p class="value" id="need">—</p>
+                <p class="hint" id="need-hint">Shown while a cry is heard</p>
+                <details class="why" id="need-why">
+                  <summary>Why?</summary>
+                  <ul class="bars" id="need-bars" aria-label="Scores for each reason">
+                    <li data-key="hungry"><span class="k">Hungry</span><span class="track"><span class="fill"></span></span><span class="v">—</span></li>
+                    <li data-key="tired"><span class="k">Tired</span><span class="track"><span class="fill"></span></span><span class="v">—</span></li>
+                    <li data-key="discomfort"><span class="k">Discomfort</span><span class="track"><span class="fill"></span></span><span class="v">—</span></li>
+                    <li data-key="pain"><span class="k">Pain</span><span class="track"><span class="fill"></span></span><span class="v">—</span></li>
+                    <li data-key="burping"><span class="k">Burping</span><span class="track"><span class="fill"></span></span><span class="v">—</span></li>
+                    <li data-key="lonely"><span class="k">Wants company</span><span class="track"><span class="fill"></span></span><span class="v">—</span></li>
+                  </ul>
+                  <p class="hint" id="context-known"></p>
+                  <p class="hint learning" id="learning-short"></p>
+                </details>
+              </article>
+            </section>
+
+            <!-- Level strip: the sound level of the last 30 seconds -->
+            <section class="strip card" id="strip" aria-labelledby="h-listen">
+              <div class="strip-head">
+                <h2 id="h-listen"><svg class="icon" aria-hidden="true"><use href="#i-ear"/></svg>Listening</h2>
+                <p class="strip-level"><span id="level-now">—</span> <span class="unit">dBFS</span></p>
+              </div>
+              <canvas id="level-meter" width="800" height="96" role="img" aria-label="Sound level over the last 30 seconds"></canvas>
+              <p class="hint" id="level-hint">The sound level appears here once listening starts.</p>
+            </section>
+
+            <section class="history card" id="history" aria-labelledby="h-history">
+              <h2 id="h-history">Last 30 seconds</h2>
+              <canvas id="chart" width="900" height="180" role="img" aria-label="Cry probability and cry intensity over the last 30 seconds"></canvas>
+              <ul class="legend">
+                <li><svg class="key" viewBox="0 0 28 12" aria-hidden="true"><rect class="key-area" x="0" y="4" width="28" height="8"/><line class="key-cry" x1="0" y1="4" x2="28" y2="4"/></svg>Cry probability (filled)</li>
+                <li><svg class="key" viewBox="0 0 28 12" aria-hidden="true"><line class="key-stress" x1="0" y1="6" x2="28" y2="6"/></svg>Cry intensity (dashed)</li>
+              </ul>
+              <p class="hint" id="chart-summary">No data yet.</p>
+            </section>
           </div>
-          <canvas id="level-meter" width="800" height="96" role="img" aria-label="Sound level over the last 30 seconds"></canvas>
-          <p class="hint" id="level-hint">The sound level appears here once listening starts.</p>
+
+          <div class="col-b">
+            <!-- Quick actions: one-tap moments (features.js keeps the hours up to date, dashboard.js writes the "ago" lines) -->
+            <section class="quick card" id="quick" aria-labelledby="h-quick">
+              <h2 id="h-quick">Quick actions</h2>
+              <div class="moments">
+                <button type="button" class="secondary" data-moment="fed"><svg class="icon" aria-hidden="true"><use href="#i-bottle"/></svg><span class="t">Fed</span><span class="ago" data-ago="fed"></span></button>
+                <button type="button" class="secondary" data-moment="slept"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg><span class="t">Slept</span><span class="ago" data-ago="slept"></span></button>
+                <button type="button" class="secondary" data-moment="woke"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg><span class="t">Woke</span><span class="ago" data-ago="woke"></span></button>
+                <button type="button" class="secondary" data-moment="diaper"><svg class="icon" aria-hidden="true"><use href="#i-diaper"/></svg><span class="t">Diaper</span><span class="ago" data-ago="diaper"></span></button>
+              </div>
+              <p class="hint" id="moments-status">Tap when it happens; the hours update by themselves.</p>
+            </section>
+
+            <!-- Mirror of the Today summary (nav.js copies #today-summary here) -->
+            <section class="mirror card flat" aria-labelledby="h-mirror">
+              <h2 id="h-mirror"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Today</h2>
+              <p class="hint" id="today-mirror">No cries yet today.</p>
+              <p class="row-link"><button type="button" class="link" data-go="today">Open Today<svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button></p>
+            </section>
+
+            <p class="test-row"><button type="button" class="secondary" id="open-samples" data-sheet="sheet-samples"><svg class="icon" aria-hidden="true"><use href="#i-sound"/></svg>Test with a sample</button></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= Today ================= -->
+      <section class="panel" id="tab-today" role="tabpanel" aria-labelledby="nav-today" tabindex="0" hidden>
+        <header class="panel-head">
+          <h2 class="panel-title">Today</h2>
+          <p class="panel-date" id="today-date"></p>
+        </header>
+
+        <!-- features: today's cry episodes (features.js) -->
+        <section class="today" id="today" aria-labelledby="h-today">
+          <h2 id="h-today" class="visually-hidden">Today's cries</h2>
+          <div class="stats">
+            <button type="button" class="stat" data-scroll="chart-day"><span class="n" id="stat-count">0</span><span class="l">cries</span></button>
+            <button type="button" class="stat" data-scroll="chart-strip"><span class="n" id="stat-minutes">0</span><span class="l">minutes</span></button>
+            <button type="button" class="stat" data-scroll="chart-intensity"><span class="n" id="stat-avg">0</span><span class="l">average intensity</span></button>
+          </div>
+          <p class="hint summary" id="today-summary">No cries yet today.</p>
         </section>
 
-        <section class="indicators" aria-label="Live indicators">
-          <article class="ind ind-cry" id="card-cry" aria-labelledby="h-cry">
-            <h2 id="h-cry">Crying</h2>
-            <div class="ring" data-state="quiet">
-              <svg viewBox="0 0 120 120" aria-hidden="true">
-                <circle class="ring-track" cx="60" cy="60" r="50"/>
-                <circle class="ring-pulse" cx="60" cy="60" r="56"/>
-                <circle class="ring-arc" id="cry-arc" cx="60" cy="60" r="50" pathLength="100"/>
-              </svg>
-              <div class="ring-centre">
-                <p class="value" id="crying">No</p>
-                <p class="pct" id="cry-pct">0%</p>
-              </div>
-            </div>
-            <p class="hint" id="cry-hint">Nothing heard yet</p>
-          </article>
+        <div class="panel-grid">
+          <div class="col-a">
+            <section class="chart-card card" aria-labelledby="h-chart-strip">
+              <h2 id="h-chart-strip">Day</h2>
+              <div class="chart-box chart-strip" id="chart-strip"></div>
+            </section>
+            <section class="chart-card card" aria-labelledby="h-chart-day">
+              <h2 id="h-chart-day">Cries by hour</h2>
+              <div class="chart-box chart-day" id="chart-day"></div>
+            </section>
+            <section class="chart-card card" aria-labelledby="h-chart-week">
+              <h2 id="h-chart-week">This week</h2>
+              <div class="chart-box chart-week" id="chart-week"></div>
+            </section>
+          </div>
+          <div class="col-b">
+            <section class="chart-card card" aria-labelledby="h-chart-reasons">
+              <h2 id="h-chart-reasons">Reasons</h2>
+              <div class="chart-box chart-reasons" id="chart-reasons"></div>
+            </section>
+            <section class="chart-card card" aria-labelledby="h-chart-intensity">
+              <h2 id="h-chart-intensity">Intensity over the day</h2>
+              <div class="chart-box chart-intensity" id="chart-intensity"></div>
+            </section>
+            <section class="episodes-card card" aria-labelledby="h-episodes">
+              <h2 id="h-episodes">All cries</h2>
+              <ul class="episodes" id="episodes"></ul>
+              <p class="export"><a id="export" class="button secondary" href="api/episodes.csv" download><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Download today as CSV</a></p>
+            </section>
+          </div>
+        </div>
+        <!-- end features: today -->
+      </section>
 
-          <article class="ind ind-stress" id="card-stress" aria-labelledby="h-stress">
-            <h2 id="h-stress">Cry intensity</h2>
-            <div class="arc">
-              <svg viewBox="0 0 120 104" aria-hidden="true">
-                <path class="arc-track" d="M26.06 93.94 A48 48 0 1 1 93.94 93.94"/>
-                <path class="arc-fill" id="stress-bar" d="M26.06 93.94 A48 48 0 1 1 93.94 93.94" pathLength="100"/>
-                <text class="arc-end" x="22" y="106">0</text>
-                <text class="arc-end" x="90" y="106">100</text>
-              </svg>
-              <div class="arc-centre">
-                <p class="value"><span id="stress">0</span><span class="unit">/100</span></p>
+      <!-- ================= Baby ================= -->
+      <section class="panel" id="tab-baby" role="tabpanel" aria-labelledby="nav-baby" tabindex="0" hidden>
+        <header class="panel-head">
+          <h2 class="panel-title">Baby</h2>
+        </header>
+        <!-- polish:baby -->
+        <div class="panel-grid">
+          <div class="col-a">
+            <section class="card flat profile" id="profile" aria-labelledby="h-profile">
+              <h2 id="h-profile"><svg class="icon" aria-hidden="true"><use href="#i-baby"/></svg>Profile</h2>
+              <div class="fields">
+                <label for="baby_name">Name (optional)</label>
+                <input id="baby_name" type="text" class="name" placeholder="Your baby" autocomplete="off" maxlength="24">
+                <div class="stepper">
+                  <label for="age_months">Age in months</label>
+                  <div class="stepper-row">
+                    <button type="button" class="step" data-step="-0.5" aria-label="Half a month younger"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+                    <input id="age_months" type="number" min="0" max="36" step="0.5" inputmode="decimal" placeholder="–">
+                    <button type="button" class="step" data-step="0.5" aria-label="Half a month older"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+                  </div>
+                </div>
               </div>
-            </div>
-            <p class="hint" id="stress-hint">How rough, unsteady and distressed the cry has sounded over 30 s, and how constant it was. Not a measure of pain.</p>
-          </article>
+            </section>
 
-          <article class="ind ind-mood" id="card-mood" aria-labelledby="h-mood">
-            <h2 id="h-mood">Mood</h2>
-            <p class="value" id="mood">Calm</p>
-            <div class="scale" data-mood="calm">
-              <div class="scale-track" aria-hidden="true">
-                <span class="seg seg-calm"></span><span class="seg seg-fussy"></span><span class="seg seg-distressed"></span>
-                <span class="marker" id="mood-marker"></span>
+            <section class="card flat learning-card" aria-labelledby="h-learning">
+              <h2 id="h-learning">Learning</h2>
+              <div class="ring learning" id="learning-ring" data-state="quiet">
+                <svg viewBox="0 0 120 120" aria-hidden="true">
+                  <circle class="ring-track" cx="60" cy="60" r="50"/>
+                  <circle class="ring-arc" id="learning-arc" cx="60" cy="60" r="50" pathLength="100"/>
+                </svg>
+                <div class="ring-centre">
+                  <p class="value" id="learning-count">0 of 20</p>
+                </div>
               </div>
-              <ol class="scale-labels" aria-hidden="true">
-                <li class="l-calm"><span class="shape"></span>Calm</li>
-                <li class="l-fussy"><span class="shape"></span>Fussy</li>
-                <li class="l-distressed"><span class="shape"></span>Distressed</li>
-              </ol>
-            </div>
-            <p class="hint">How worked up the cry sounds, over the last 30 seconds</p>
-          </article>
+              <p class="hint learning" id="learning">Answer the question after a cry; from 20 answers the guess is learnt from your baby. Expect about 40 percent right then (33 by chance).</p>
+            </section>
+          </div>
 
-          <article class="ind ind-need" id="card-need" aria-labelledby="h-need">
-            <h2 id="h-need">Best guess</h2>
-            <p class="value" id="need">—</p>
-            <p class="hint" id="need-hint">Shown while a cry is heard</p>
-            <ul class="bars" id="need-bars" aria-label="Scores for each reason">
-              <li data-key="hungry"><span class="k">Hungry</span><span class="track"><span class="fill"></span></span><span class="v">—</span></li>
-              <li data-key="tired"><span class="k">Tired</span><span class="track"><span class="fill"></span></span><span class="v">—</span></li>
-              <li data-key="discomfort"><span class="k">Discomfort</span><span class="track"><span class="fill"></span></span><span class="v">—</span></li>
-              <li data-key="pain"><span class="k">Pain</span><span class="track"><span class="fill"></span></span><span class="v">—</span></li>
-              <li data-key="burping"><span class="k">Burping</span><span class="track"><span class="fill"></span></span><span class="v">—</span></li>
-              <li data-key="lonely"><span class="k">Wants company</span><span class="track"><span class="fill"></span></span><span class="v">—</span></li>
-            </ul>
-            <p class="hint" id="context-known"></p>
-            <p class="hint learning" id="learning"></p>
-          </article>
+          <div class="col-b">
+            <section class="card flat context" aria-labelledby="h-context">
+              <h2 id="h-context">Context</h2>
+              <p class="hint">Optional. The model uses these next to the sound; it learns how much they matter from confirmations.</p>
+              <ul class="context-list" id="context-list">
+                <li class="context-row" data-key="fed"><svg class="icon" aria-hidden="true"><use href="#i-bottle"/></svg><span class="label">Fed</span><span class="ago ctx" data-ctx="fed"></span></li>
+                <li class="context-row" data-key="sleep"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg><span class="label">Asleep or awake</span><span class="ago ctx" data-ctx="sleep"></span></li>
+                <li class="context-row" data-key="diaper"><svg class="icon" aria-hidden="true"><use href="#i-diaper"/></svg><span class="label">Diaper</span><span class="ago ctx" data-ctx="diaper"></span></li>
+              </ul>
+              <p class="hint"><button type="button" class="link" data-go="live">Log a moment<svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button></p>
+              <div class="fields">
+                <label class="switch" for="asleep"><input id="asleep" type="checkbox" role="switch"><span class="sw" aria-hidden="true"></span><span class="text">Asleep now</span></label>
+                <label class="switch" for="teething_or_vaccine"><input id="teething_or_vaccine" type="checkbox" role="switch"><span class="sw" aria-hidden="true"></span><span class="text">Teething or vaccination today</span></label>
+              </div>
+              <details class="hours">
+                <summary>Set the hours by hand</summary>
+                <div class="fields hours-fields">
+                  <label for="hours_since_feed">Last feed <input id="hours_since_feed" type="number" min="0" max="24" step="0.25" inputmode="decimal"> h ago</label>
+                  <label for="hours_awake">Awake for <input id="hours_awake" type="number" min="0" max="24" step="0.25" inputmode="decimal"> h</label>
+                  <label for="hours_since_diaper">Diaper changed <input id="hours_since_diaper" type="number" min="0" max="24" step="0.25" inputmode="decimal"> h ago</label>
+                </div>
+              </details>
+            </section>
+          </div>
+        </div>
+        <!-- /polish:baby -->
+      </section>
+
+      <!-- ================= Settings ================= -->
+      <section class="panel" id="tab-settings" role="tabpanel" aria-labelledby="nav-settings" tabindex="0" hidden>
+        <header class="panel-head">
+          <h2 class="panel-title">Settings</h2>
+        </header>
+        <!-- polish:settings -->
+        <div class="panel-grid">
+          <div class="col-a">
+            <!-- features: alerts (features.js) -->
+            <section class="card flat alerts" id="alerts" aria-labelledby="h-alerts">
+              <h2 id="h-alerts"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>Alerts</h2>
+              <div class="fields">
+                <label class="switch" for="alert_enabled"><input id="alert_enabled" type="checkbox" role="switch"><span class="sw" aria-hidden="true"></span><span class="text">Alert me when crying starts</span></label>
+                <label class="switch" for="alert_sound"><input id="alert_sound" type="checkbox" role="switch"><span class="sw" aria-hidden="true"></span><span class="text">Soft sound too</span></label>
+              </div>
+              <p class="hint" id="alert-status">Off. When on, a notification is shown if this page is in the background.</p>
+            </section>
+            <!-- end features: alerts -->
+
+            <section class="card flat phone" id="phone" aria-labelledby="h-phone">
+              <h2 id="h-phone"><svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg>Phone</h2>
+              <div class="fields">
+                <label class="switch" for="keep_awake"><input id="keep_awake" type="checkbox" role="switch"><span class="sw" aria-hidden="true"></span><span class="text">Keep the screen on while listening</span></label>
+              </div>
+              <p class="hint" id="wake-status">Off. The phone locks its screen after its usual time; listening stops when it does.</p>
+              <p class="hint" id="token-line" hidden>This phone remembers the access token for this server. <button type="button" id="forget-token" class="link">Forget the access token</button></p>
+            </section>
+
+            <section class="card flat privacy" id="privacy" aria-labelledby="h-privacy">
+              <h2 id="h-privacy"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Privacy</h2>
+              <p class="hint">Audio is analysed as it comes in and never stored. Your confirmations are the only saved audio: the last seconds of each cry you answered about.</p>
+              <p class="row-link"><button type="button" class="secondary danger" id="delete-data"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>Delete my data</button></p>
+              <p class="hint" id="privacy-status"></p>
+            </section>
+          </div>
+
+          <div class="col-b">
+            <section class="card flat test-sounds" aria-labelledby="h-test">
+              <h2 id="h-test"><svg class="icon" aria-hidden="true"><use href="#i-sound"/></svg>Test sounds</h2>
+              <button type="button" class="row" id="open-samples-2" data-sheet="sheet-samples"><span>Try it without a baby</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+            </section>
+
+            <details class="details card flat">
+              <summary>Details</summary>
+              <table>
+                <tbody>
+                  <tr><th>Sound level</th><td id="level">—</td></tr>
+                  <tr><th>Pitch</th><td id="pitch">—</td></tr>
+                  <tr><th>Best-guess scores</th><td id="dist">—</td></tr>
+                  <tr><th>Sending</th><td id="rate">—</td></tr>
+                </tbody>
+              </table>
+            </details>
+
+            <section class="card flat about" id="about" aria-labelledby="h-about">
+              <h2 id="h-about"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>About</h2>
+              <p class="hint" id="about-version">Baby Translator</p>
+              <p class="hint">An early research build, not medical advice. Everything runs on your own server; no account, no tracking.</p>
+            </section>
+          </div>
+        </div>
+        <!-- /polish:settings -->
+      </section>
+    </main>
+  </div>
+
+  <!-- Sheets: a bottom sheet on phones, a right drawer on laptops. One dialog, one pane open at a time. -->
+  <div class="scrim" id="scrim" hidden></div>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
+    <div class="sheet-head">
+      <span class="sheet-handle" aria-hidden="true"></span>
+      <button type="button" class="sheet-back" id="sheet-back" aria-label="Back" hidden><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
+      <h2 class="sheet-title" id="sheet-title">Cry</h2>
+      <button type="button" class="sheet-close" id="sheet-close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+
+    <section class="sheet-pane" id="sheet-episode" data-title="Cry" hidden>
+      <div class="sheet-body" id="episode-detail"></div>
+    </section>
+
+    <section class="sheet-pane" id="sheet-samples" data-title="Try it without a baby" hidden>
+      <div class="sheet-body">
+        <!-- Test sounds: sample clips the server offers (GET /api/samples), see samples.js -->
+        <section class="samples" id="samples" aria-labelledby="h-samples">
+          <h2 id="h-samples" class="visually-hidden">Try it without a baby</h2>
+          <p class="hint">Play a sample through the speakers so the microphone hears it, or send it straight to the app to see the gauges, the timeline and the question move.</p>
+          <div class="sample-run" id="sample-run" hidden>
+            <p class="hint" id="sample-status"></p>
+            <div class="progress" role="progressbar" aria-labelledby="sample-status" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="sample-progress"><span class="progress-fill"></span></div>
+            <button type="button" class="secondary" id="sample-stop"><svg class="icon" aria-hidden="true"><use href="#i-stop"/></svg>Stop the sample</button>
+          </div>
+          <ul class="sample-list" id="sample-list"></ul>
+          <p class="hint" id="sample-note">Loading the samples…</p>
         </section>
+      </div>
+    </section>
 
+    <section class="sheet-pane" id="sheet-feedback" data-title="What did your baby want?" hidden>
+      <div class="sheet-body">
+        <!-- The confirmation panel: features.js toggles its hidden attribute, nav.js opens and closes the sheet to match. -->
         <section class="feedback" id="feedback" hidden>
-          <h2 id="feedback-title">What did your baby want?</h2>
+          <h2 id="feedback-title" class="visually-hidden">What did your baby want?</h2>
           <!-- features: which cry the question is about (features.js) -->
           <p class="hint episode" id="feedback-episode"></p>
           <!-- end features -->
@@ -157,122 +463,30 @@
           </div>
           <p class="hint" id="feedback-status"></p>
         </section>
-
-        <section class="history" aria-labelledby="h-history">
-          <h2 id="h-history">Last 30 seconds</h2>
-          <canvas id="chart" width="900" height="180" role="img" aria-label="Cry probability and cry intensity over the last 30 seconds"></canvas>
-          <ul class="legend">
-            <li><svg class="key" viewBox="0 0 28 12" aria-hidden="true"><rect class="key-area" x="0" y="4" width="28" height="8"/><line class="key-cry" x1="0" y1="4" x2="28" y2="4"/></svg>Cry probability (filled)</li>
-            <li><svg class="key" viewBox="0 0 28 12" aria-hidden="true"><line class="key-stress" x1="0" y1="6" x2="28" y2="6"/></svg>Cry intensity (dashed)</li>
-          </ul>
-          <p class="hint" id="chart-summary">No data yet.</p>
-        </section>
       </div>
+    </section>
 
-      <div class="col-side">
-        <!-- features: today's cry episodes (features.js) -->
-        <section class="today" id="today" aria-labelledby="h-today">
-          <h2 id="h-today"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Today</h2>
-          <div class="stats">
-            <div class="stat"><span class="n" id="stat-count">0</span><span class="l">cries</span></div>
-            <div class="stat"><span class="n" id="stat-minutes">0</span><span class="l">minutes</span></div>
-            <div class="stat"><span class="n" id="stat-avg">0</span><span class="l">average intensity</span></div>
-          </div>
-          <p class="hint" id="today-summary">No cries yet today.</p>
-          <ul class="episodes" id="episodes"></ul>
-          <p class="export"><a id="export" class="button secondary" href="api/episodes.csv" download><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Download today as CSV</a></p>
-        </section>
-        <!-- end features: today -->
-
-        <!-- Test sounds: sample clips the server offers (GET /api/samples), see samples.js -->
-        <section class="samples" id="samples" aria-labelledby="h-samples">
-          <h2 id="h-samples"><svg class="icon" aria-hidden="true"><use href="#i-sound"/></svg>Try it without a baby</h2>
-          <p class="hint">Play a sample through the speakers so the microphone hears it, or send it straight to the app to see the gauges, the timeline and the question move.</p>
-          <div class="sample-run" id="sample-run" hidden>
-            <p class="hint" id="sample-status"></p>
-            <div class="progress" role="progressbar" aria-labelledby="sample-status" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="sample-progress"><span class="progress-fill"></span></div>
-            <button type="button" class="secondary" id="sample-stop"><svg class="icon" aria-hidden="true"><use href="#i-stop"/></svg>Stop the sample</button>
-          </div>
-          <ul class="sample-list" id="sample-list"></ul>
-          <p class="hint" id="sample-note">Loading the samples…</p>
-        </section>
-
-        <section class="context" aria-labelledby="h-context">
-          <h2 id="h-context"><svg class="icon" aria-hidden="true"><use href="#i-baby"/></svg>About your baby</h2>
-          <p class="hint">Optional. The model uses these next to the sound; it learns how much they matter from confirmations.</p>
-          <!-- features: one-tap moments (features.js keeps the hours below up to date) -->
-          <div class="moments">
-            <button type="button" class="secondary" data-moment="fed"><span class="t">Fed now</span><span class="ago" data-ago="fed"></span></button>
-            <button type="button" class="secondary" data-moment="slept"><span class="t">Fell asleep now</span><span class="ago" data-ago="slept"></span></button>
-            <button type="button" class="secondary" data-moment="woke"><span class="t">Woke up now</span><span class="ago" data-ago="woke"></span></button>
-            <button type="button" class="secondary" data-moment="diaper"><span class="t">Diaper changed now</span><span class="ago" data-ago="diaper"></span></button>
-          </div>
-          <p class="hint" id="moments-status">Tap when it happens; the hours below update by themselves.</p>
-          <!-- end features: one-tap moments -->
-          <div class="fields">
-            <div class="stepper">
-              <label for="age_months">Age in months</label>
-              <div class="stepper-row">
-                <button type="button" class="step" data-step="-0.5" aria-label="Half a month younger"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
-                <input id="age_months" type="number" min="0" max="36" step="0.5" inputmode="decimal" placeholder="–">
-                <button type="button" class="step" data-step="0.5" aria-label="Half a month older"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
-              </div>
-            </div>
-            <label class="switch" for="asleep"><input id="asleep" type="checkbox" role="switch"><span class="sw" aria-hidden="true"></span><span class="text">Asleep now</span></label>
-            <label class="switch" for="teething_or_vaccine"><input id="teething_or_vaccine" type="checkbox" role="switch"><span class="sw" aria-hidden="true"></span><span class="text">Teething or vaccination today</span></label>
-          </div>
-          <details class="hours">
-            <summary>Set the hours by hand</summary>
-            <div class="fields hours-fields">
-              <label for="hours_since_feed">Last feed <input id="hours_since_feed" type="number" min="0" max="24" step="0.25" inputmode="decimal"> h ago</label>
-              <label for="hours_awake">Awake for <input id="hours_awake" type="number" min="0" max="24" step="0.25" inputmode="decimal"> h</label>
-              <label for="hours_since_diaper">Diaper changed <input id="hours_since_diaper" type="number" min="0" max="24" step="0.25" inputmode="decimal"> h ago</label>
-            </div>
-          </details>
-        </section>
-
-        <!-- features: alerts (features.js) -->
-        <section class="alerts" id="alerts" aria-labelledby="h-alerts">
-          <h2 id="h-alerts"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>Alerts</h2>
-          <div class="fields">
-            <label class="switch" for="alert_enabled"><input id="alert_enabled" type="checkbox" role="switch"><span class="sw" aria-hidden="true"></span><span class="text">Alert me when crying starts</span></label>
-            <label class="switch" for="alert_sound"><input id="alert_sound" type="checkbox" role="switch"><span class="sw" aria-hidden="true"></span><span class="text">Soft sound too</span></label>
-          </div>
-          <p class="hint" id="alert-status">Off. When on, a notification is shown if this page is in the background.</p>
-        </section>
-        <!-- end features: alerts -->
-
-        <section class="phone" id="phone" aria-labelledby="h-phone">
-          <h2 id="h-phone"><svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg>Phone</h2>
-          <div class="fields">
-            <label class="switch" for="keep_awake"><input id="keep_awake" type="checkbox" role="switch"><span class="sw" aria-hidden="true"></span><span class="text">Keep the screen on while listening</span></label>
-          </div>
-          <p class="hint" id="wake-status">Off. The phone locks its screen after its usual time; listening stops when it does.</p>
-          <p class="hint" id="token-line" hidden>This phone remembers the access token for this server. <button type="button" id="forget-token" class="link">Forget the access token</button></p>
-        </section>
-
-        <details class="details">
-          <summary>Details</summary>
-          <table>
-            <tbody>
-              <tr><th>Sound level</th><td id="level">—</td></tr>
-              <tr><th>Pitch</th><td id="pitch">—</td></tr>
-              <tr><th>Best-guess scores</th><td id="dist">—</td></tr>
-              <tr><th>Sending</th><td id="rate">—</td></tr>
-            </tbody>
-          </table>
-        </details>
+    <section class="sheet-pane" id="sheet-confirm" data-title="Are you sure?" hidden>
+      <div class="sheet-body">
+        <p class="confirm-text" id="confirm-text"></p>
+        <div class="confirm-actions">
+          <button type="button" class="secondary" id="confirm-cancel">Cancel</button>
+          <button type="button" class="primary" id="confirm-ok">Yes</button>
+        </div>
       </div>
-    </div>
-
-    <footer class="foot">
-      <p>Audio is analysed live and is not stored. This is an early research build, not medical advice.</p>
-    </footer>
+    </section>
   </div>
+
+  <!-- Script order (docs/design/SPEC.md, section 9). -->
   <script src="vendor/gsap.min.js"></script>
+  <script src="vendor/chart.umd.js"></script>
+  <script src="motion.js"></script>
   <script src="dashboard.js"></script>
   <script src="app.js"></script>
   <script src="features.js"></script>
   <script src="samples.js"></script>
+  <script src="nav.js"></script>
+  <script src="charts.js"></script>
+  <script src="baby.js"></script>
 </body>
 </html>
