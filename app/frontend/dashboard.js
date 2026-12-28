@@ -137,9 +137,10 @@
   // ---- best-guess bars ------------------------------------------------------------------------------
   const bars = {};
   for (const li of document.querySelectorAll("#need-bars li")) bars[li.dataset.key] = { li, fill: li.querySelector(".fill"), v: li.querySelector(".v"), n: 0 };
-  function setDistribution(dist, crying) {
+  // The highlighted bar is the server's own guess (`need`), so a flat tie shows no favourite.
+  function setDistribution(dist, need) {
     const entries = REASONS.map((k) => [k, dist && dist[k] ? Number(dist[k]) : 0]);
-    const top = crying ? entries.reduce((best, e) => (e[1] > best[1] ? e : best), ["", 0])[0] : "";
+    const top = need || "";
     for (const [key, p] of entries) {
       const bar = bars[key];
       if (!bar) continue;
@@ -369,7 +370,7 @@
       setCrying(a);
       setStress(a.stress);
       setMood(a.mood);
-      setDistribution(a.need_dist, a.crying);
+      setDistribution(a.need_dist, a.crying ? a.need : null);
       pushPoint(a);
     },
     status,

@@ -195,6 +195,7 @@ async function attachCapture(ctx, mediaStream) {
 
 function onWindow(samples) {
   if (!socket || socket.readyState !== WebSocket.OPEN) return;
+  if (sampleFeed) return;                  // a test sound is being sent: the room's frames would dilute it
   const resampled = audioContext.sampleRate === TARGET_RATE ? samples : resample(samples, audioContext.sampleRate, TARGET_RATE);
   sender.push(resampled);
 }
@@ -421,7 +422,7 @@ const feed = {
     checkHealth().then((ok) => { if (ok && sampleFeed && !socket) connect(); });
   },
   open() { return !!socket && socket.readyState === WebSocket.OPEN; },
-  push(samples) { sender.push(samples); sender.flush(); },
+  push(samples) { sender.push(samples); sender.flush(); },   // the microphone's frames are held back meanwhile (onWindow)
   end(message = "Sample finished. Press Start to listen with the microphone.") {
     if (!sampleFeed) return;
     sampleFeed = false;
