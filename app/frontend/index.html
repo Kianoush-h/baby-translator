@@ -11,20 +11,20 @@
   <main class="app">
     <header class="top">
       <h1>Baby Translator</h1>
-      <p class="sub">Listens to your baby and tells you what the cry probably means.</p>
+      <p class="sub">Hears whether your baby is crying and how stressed the cry sounds, keeps the last 30 seconds, and learns what your baby needs from what you confirm.</p>
     </header>
 
     <section class="controls">
       <button id="start" class="primary">Start listening</button>
       <button id="stop" class="secondary" disabled>Stop</button>
-      <span id="status" class="status">Microphone off</span>
+      <span id="status" class="status">Microphone off. Press Start to begin.</span>
     </section>
 
     <section class="cards" aria-live="polite">
       <article class="card" id="card-cry">
         <h2>Crying</h2>
         <p class="value" id="crying">No</p>
-        <p class="hint" id="cry-hint">Waiting for sound</p>
+        <p class="hint" id="cry-hint">Nothing heard yet</p>
       </article>
       <article class="card" id="card-stress">
         <h2>Stress</h2>
@@ -37,9 +37,9 @@
         <p class="hint">Over the last 30 seconds</p>
       </article>
       <article class="card" id="card-need">
-        <h2>Need</h2>
+        <h2>Best guess</h2>
         <p class="value" id="need">—</p>
-        <p class="hint" id="need-hint">Shown while a cry is detected</p>
+        <p class="hint" id="need-hint">Shown while a cry is heard</p>
         <p class="hint" id="context-known"></p>
         <p class="hint" id="learning"></p>
       </article>
@@ -88,7 +88,7 @@
         <tbody>
           <tr><th>Sound level</th><td id="level">—</td></tr>
           <tr><th>Pitch</th><td id="pitch">—</td></tr>
-          <tr><th>Reason scores</th><td id="dist">—</td></tr>
+          <tr><th>Best-guess scores</th><td id="dist">—</td></tr>
         </tbody>
       </table>
     </section>

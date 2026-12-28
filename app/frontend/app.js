@@ -16,10 +16,11 @@ const CONTEXT_FIELDS = ["age_months", "hours_since_feed", "hours_awake", "hours_
 let feedbackCount = 0;
 
 let audioContext, stream, socket, workletNode;
+let firstResult = false, unreachable = false;
 const history = [];
 
 ui.start.addEventListener("click", start);
-ui.stop.addEventListener("click", stop);
+ui.stop.addEventListener("click", () => stop());
 for (const id of [...CONTEXT_FIELDS, "asleep", "teething_or_vaccine"]) {
   el(id).addEventListener("change", sendContext);
 }
@@ -48,11 +49,16 @@ function sendFeedback(answer) {
 
 async function start() {
   ui.start.disabled = true;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    setStatus("The microphone only works on a secure page. Open the app over https, or on this computer as localhost.");
+    ui.start.disabled = false;
+    return;
+  }
   setStatus("Asking for the microphone…");
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   } catch (err) {
-    setStatus("Microphone access was refused.");
+    setStatus("Microphone access was refused. Allow it in the browser's site settings, then press Start again.");
     ui.start.disabled = false;
     return;
   }
@@ -62,9 +68,11 @@ async function start() {
   workletNode = new AudioWorkletNode(audioContext, "window-collector");
   source.connect(workletNode);
 
+  setStatus("Connecting to the analysis server…");
   socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
   socket.binaryType = "arraybuffer";
-  socket.onopen = () => { setStatus(`Listening at ${audioContext.sampleRate} Hz`); sendContext(); };
+  firstResult = false;
+  socket.onopen = () => { setStatus("Connected. Loading the model, the first result takes a moment…"); sendContext(); };
   socket.onmessage = (event) => {
     const data = JSON.parse(event.data);
     if (data.feedback) {
@@ -73,10 +81,11 @@ async function start() {
       ui.feedbackStatus.textContent = data.feedback === "saved" ? `Saved. ${feedbackCount} confirmation${feedbackCount === 1 ? "" : "s"} so far.` : "Not saved.";
       return;
     }
+    if (!firstResult) { firstResult = true; setStatus("Listening. Keep the phone within a few metres of your baby."); }
     render(data);
   };
-  socket.onclose = () => { if (stream) setStatus("Connection closed."); };
-  socket.onerror = () => setStatus("Could not reach the analysis server.");
+  socket.onclose = () => { if (stream) stop(unreachable ? "Cannot reach the analysis server. Check that it is running, then press Start again." : "Connection lost. Press Start to listen again."); };
+  socket.onerror = () => { unreachable = true; };
 
   workletNode.port.onmessage = (event) => {
     const samples = event.data;
@@ -87,7 +96,9 @@ async function start() {
   ui.stop.disabled = false;
 }
 
-function stop() {
+function stop(message = "Microphone off. Press Start to begin.") {
+  if (socket) socket.onclose = null;
+  unreachable = false;
   if (workletNode) workletNode.disconnect();
   if (stream) stream.getTracks().forEach((t) => t.stop());
   if (audioContext) audioContext.close();
@@ -95,7 +106,7 @@ function stop() {
   stream = audioContext = socket = workletNode = null;
   ui.stop.disabled = true;
   ui.start.disabled = false;
-  setStatus("Microphone off");
+  setStatus(message);
 }
 
 function resample(samples, from, to) {
@@ -112,17 +123,17 @@ function resample(samples, from, to) {
 
 function render(a) {
   ui.crying.textContent = a.crying ? "Yes" : "No";
-  ui.cryHint.textContent = `Confidence ${Math.round(a.cry_prob * 100)}%`;
+  ui.cryHint.textContent = cryText(a);
   ui.cardCry.classList.toggle("active", a.crying);
   if (a.crying && a.need) {
     ui.need.textContent = label(a.need);
-    ui.needHint.textContent = `Confidence ${Math.round(a.need_conf * 100)}%`;
+    ui.needHint.textContent = `${Math.round(a.need_conf * 100)}% sure, from the sound and what you entered`;
   } else if (a.crying) {
     ui.need.textContent = "Not sure yet";
-    ui.needHint.textContent = "Listening for a clearer cry";
+    ui.needHint.textContent = "No reason stands out in this cry";
   } else {
     ui.need.textContent = "—";
-    ui.needHint.textContent = "Shown while a cry is detected";
+    ui.needHint.textContent = "Shown while a cry is heard";
   }
   ui.contextKnown.textContent = (a.context_known || []).join(" · ");
   ui.learning.textContent = learningText(a.learning);
@@ -162,10 +173,18 @@ function drawChart() {
   line("stress", colour("--stress"));
 }
 
+// Plain words for the Crying card: a quiet room is not "No, 0% confident".
+function cryText(a) {
+  const pct = Math.round(a.cry_prob * 100);
+  if (a.crying) return `${pct}% likely a cry`;
+  if (a.level_db < -50) return "Quiet, nothing to judge";
+  return `Sound, but not a cry (${pct}%)`;
+}
+
 function learningText(l) {
   if (!l || l.confirmations === undefined) return "";
-  if (l.personal) return `Personal model active, ${l.confirmations} confirmations`;
-  return `Learning your baby: ${l.confirmations} of ${l.needed} confirmations`;
+  if (l.personal) return `Learnt from your ${l.confirmations} confirmations`;
+  return `Still learning your baby: ${l.confirmations} of ${l.needed} confirmations`;
 }
 
 function label(key) {
