@@ -1,11 +1,12 @@
 """Cry reason: a personal model learnt from the parent's confirmations.
 
 Across babies the cause of a cry is not audible (research/reason-experiments.md),
-so the population head is only a starting point. Each confirmation the parent
-gives is stored with the CLAP embedding of the cry and the context features;
-once enough of them exist for at least two reasons, a personal head is fitted
-on them and blended with the population head. The screen is told how far the
-learning has come so the answer is never presented as more than it is.
+so a population head is used only if it has beaten chance on held-out babies,
+which the current one has not. Each confirmation the parent gives is stored
+with the CLAP embedding of the cry and the context features; once enough of
+them exist for at least two reasons, a personal head is fitted on them (and
+blended with the population head when one qualifies). The screen is told how
+far the learning has come so the answer is never presented as more than it is.
 """
 
 from __future__ import annotations
@@ -19,6 +20,11 @@ from .context import REASONS
 from .feedback import FeedbackStore
 
 FLOOR = 0.02
+# A population head is used only when its held-out balanced accuracy, stored
+# by scripts/train_reason.py next to the weights, beats chance by this margin.
+# The CLAP head on EnesBabyCries1 scores 0.30 on unseen babies against a
+# chance of 0.33 (research/reason-experiments.md), so by default none is used.
+MIN_GAIN_OVER_CHANCE = 0.05
 
 
 class PersonalReasonModel:
@@ -87,12 +93,24 @@ class PersonalReasonModel:
 
 
 def _load_head(path: Path):
+    """The population head, or None when it is missing or has not beaten chance."""
     path = Path(path)
-    if not path.exists():
+    if not path.exists() or not _beats_chance(path.with_name("metrics.json")):
         return None
     import joblib
     bundle = joblib.load(path)
     return (bundle["scaler"], bundle["clf"], list(bundle["labels"]))
+
+
+def _beats_chance(metrics_path: Path) -> bool:
+    if not metrics_path.exists():
+        return False
+    metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+    labels = metrics.get("labels") or []
+    test = metrics.get("test") or {}
+    if not labels or "balanced_accuracy" not in test:
+        return False
+    return test["balanced_accuracy"] >= 1.0 / len(labels) + MIN_GAIN_OVER_CHANCE
 
 
 def _predict(head, x: np.ndarray) -> dict[str, float]:
