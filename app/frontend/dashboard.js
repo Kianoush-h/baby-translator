@@ -321,9 +321,13 @@
     b.addEventListener("click", () => {
       if (!age) return;
       const step = Number(b.dataset.step);
-      const current = age.value === "" ? (step > 0 ? -step : 0.5) : Number(age.value);
-      const next = Math.max(0, Math.min(36, Math.round((current + step) * 2) / 2));
-      age.value = String(next);
+      // An empty field: plus starts at one month, minus leaves it empty.
+      if (age.value === "") {
+        if (step <= 0) return;
+        age.value = "1";
+      } else {
+        age.value = String(Math.max(0, Math.min(36, Math.round((Number(age.value) + step) * 2) / 2)));
+      }
       age.dispatchEvent(new Event("change", { bubbles: true }));
     });
   }
