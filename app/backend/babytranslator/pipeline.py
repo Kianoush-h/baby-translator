@@ -16,6 +16,7 @@ import numpy as np
 
 from .context import REASONS, Context
 from .features import WindowFeatures, extract
+from .roughness import am_roughness, measure, scaled
 
 
 @dataclass
@@ -78,18 +79,23 @@ class UnknownReason:
 
 
 # Mood: a crying baby is "distressed" when the arousal, not the duration of
-# the crying, is high (docs/STRESS.md).
-DISTRESSED_AROUSAL = 0.45
+# the crying, is high. The arousal components are scaled so a cry at the
+# EnesBabyCries1 median scores about 0.5 on each (docs/STRESS.md).
+DISTRESSED_AROUSAL = 0.5
+# The six arousal components, equal weight; the prompt pair components exist
+# only with the CLAP detector, the index is the mean of what is available.
+COMPONENTS = ("spread", "voiced_rough", "entropy", "am", "rough_prompt", "distress_prompt")
 
 
 @dataclass
 class StressEstimator:
     """Stress 0..100 and mood over the last 30 s. See docs/STRESS.md.
 
-    Ingredients, each 0..1:
-    - cry share: fraction of the last 30 s that was crying
-    - acoustic arousal: pitch height and spread, loudness, roughness, burst rate
-    - model arousal: the detector's fuss / cry / scream mix when it provides one
+    Arousal is the mean of up to six components, each 0..1, over the cry
+    windows of the last 30 s: pitch spread, voiced roughness, spectral entropy,
+    amplitude-modulation roughness, and with the CLAP detector the two
+    contrastive prompt pairs (rough versus smooth, distressed versus calm).
+    Stress = 100 × (0.25 cry share + 0.75 arousal × min(1, 3 cry share)).
     """
 
     history_s: int = 30
@@ -98,9 +104,16 @@ class StressEstimator:
     _voiced: deque = field(default_factory=lambda: deque(maxlen=30))
     _cry: deque = field(default_factory=lambda: deque(maxlen=30))
     _model: deque = field(default_factory=lambda: deque(maxlen=30))
+    _entropy: deque = field(default_factory=lambda: deque(maxlen=30))
+    _am: deque = field(default_factory=lambda: deque(maxlen=30))
+    _pairs: dict = field(default_factory=dict)   # name -> deque of pair scores
 
     def update(self, crying: bool, feats: WindowFeatures,
-               model_arousal: float | None = None) -> tuple[int, str]:
+               model_arousal: float | None = None,
+               rough: dict | None = None,
+               pairs: dict[str, float] | None = None) -> tuple[int, str]:
+        """Add one window. `rough` holds `entropy` and `am` (roughness.py), `pairs` the
+        detector's prompt pair scores; both only matter when `crying`."""
         self._cry.append(1.0 if crying else 0.0)
         if crying:
             self._f0.append(feats.f0_hz)
@@ -108,12 +121,13 @@ class StressEstimator:
             self._voiced.append(feats.voiced_ratio)
             if model_arousal is not None:
                 self._model.append(model_arousal)
+            if rough is not None:
+                self._entropy.append(float(rough["entropy"]))
+                self._am.append(float(rough["am"]))
+            for name, value in (pairs or {}).items():
+                self._pairs.setdefault(name, deque(maxlen=30)).append(float(value))
         cry_share = float(np.mean(self._cry)) if self._cry else 0.0
-        acoustic = self._acoustic_arousal()
-        if self._model:
-            arousal = 0.5 * acoustic + 0.5 * float(np.mean(self._model))
-        else:
-            arousal = acoustic
+        arousal = self.arousal()
         stress = 100.0 * (0.25 * cry_share + 0.75 * arousal * min(1.0, cry_share * 3))
         if cry_share < 0.1:
             mood = "calm"
@@ -123,19 +137,36 @@ class StressEstimator:
             mood = "distressed"
         return int(round(stress)), mood
 
-    def _acoustic_arousal(self) -> float:
+    def arousal(self) -> float:
+        """Mean of the available components of COMPONENTS, 0 before any cry window."""
+        parts = [v for k, v in self.components().items() if k in COMPONENTS and v is not None]
+        return float(np.mean(parts)) if parts else 0.0
+
+    def components(self) -> dict[str, float | None]:
+        """Every ingredient 0..1 over the cry windows held; None when not measured.
+
+        Includes the numbers that are not in the index (pitch height, loudness,
+        burst rate, the fuss / cry / scream ladder) for the evaluation tables.
+        """
         if not self._f0:
-            return 0.0
+            return {k: None for k in COMPONENTS + ("pitch", "loud", "burst", "model")}
         f0 = np.array([f for f in self._f0 if f > 0]) if any(self._f0) else np.array([0.0])
-        pitch = _clip01((float(np.median(f0)) - 300.0) / 400.0)
-        spread = _clip01(float(np.percentile(f0, 75) - np.percentile(f0, 25)) / 250.0) if len(f0) > 1 else 0.0
-        loud = _clip01((float(np.mean(self._db)) + 30.0) / 25.0)
-        # Pain cries are rougher, less periodic, than no-pain cries (Fauchon set,
-        # docs/STRESS.md), so the voiced share enters inverted.
-        rough = _clip01(1.0 - float(np.mean(self._voiced)) / 0.7)
         bursts = sum(1 for a, b in zip(list(self._cry)[:-1], list(self._cry)[1:]) if a == 0 and b == 1)
-        burst = _clip01(bursts / 4.0)
-        return 0.3 * pitch + 0.15 * spread + 0.2 * loud + 0.2 * rough + 0.15 * burst
+        out: dict[str, float | None] = {
+            "spread": _clip01(float(np.percentile(f0, 75) - np.percentile(f0, 25)) / 250.0) if len(f0) > 1 else 0.0,
+            # pain cries are rougher, less periodic (Fauchon set): the voiced share enters inverted
+            "voiced_rough": _clip01(1.0 - float(np.mean(self._voiced)) / 0.7),
+            "entropy": scaled("entropy", float(np.mean(self._entropy))) if self._entropy else None,
+            "am": scaled("am", float(np.mean(self._am))) if self._am else None,
+            "pitch": _clip01((float(np.median(f0)) - 300.0) / 400.0),
+            "loud": _clip01((float(np.mean(self._db)) + 30.0) / 25.0),
+            "burst": _clip01(bursts / 4.0),
+            "model": float(np.mean(self._model)) if self._model else None,
+        }
+        for name in ("rough_prompt", "distress_prompt"):
+            q = self._pairs.get(name)
+            out[name] = scaled(name, float(np.mean(q))) if q else None
+        return out
 
 
 class Pipeline:
@@ -198,7 +229,11 @@ class Pipeline:
         # the score stands for the window and the skipped audio before it
         p_smooth = self._smoothed(p, len(audio) / self.sr + skipped_s)
         crying = p_smooth >= self.cry_threshold
-        stress, mood = self.stress.update(crying, feats, getattr(self.detector, "last_arousal", None))
+        rough = None
+        if crying:
+            rough = {"entropy": measure(audio, self.sr).entropy, "am": am_roughness(audio, self.sr)}
+        stress, mood = self.stress.update(crying, feats, getattr(self.detector, "last_arousal", None),
+                                          rough, getattr(self.detector, "last_pairs", None))
         if crying:
             dist = self.reasons.distribution(audio, self.sr, self.context.features(),
                                              getattr(self.detector, "last_embedding", None))

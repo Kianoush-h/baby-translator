@@ -35,6 +35,14 @@ LEVELS = (
     (1.0, ("an infant screaming and crying", "a newborn baby screaming hysterically")),
 )
 CRY_PROMPTS = tuple(p for _, prompts in LEVELS for p in prompts)
+# Contrastive prompt pairs for the arousal estimate (docs/STRESS.md): the
+# probability of the second prompt against the first, from the same audio
+# embedding, is one component of the cry intensity. Fixed before the Fauchon
+# evaluation; scaled with EnesBabyCries1 percentiles in roughness.py.
+AROUSAL_PAIRS = {
+    "rough_prompt": ("a clear, smooth, melodic baby cry", "a harsh, hoarse, rough baby cry"),
+    "distress_prompt": ("a baby crying calmly", "a baby crying in extreme distress"),
+}
 # Everything a home microphone hears that is not the baby. Cats, laughter,
 # coughing and adult voices need their own prompts or they take the cry mass
 # (research/detection-eval.md).
@@ -93,6 +101,7 @@ class ClapWeights:
         self.model = None
         self.processor = None
         self.text_embeds = None
+        self.pair_embeds = None          # {name: (2, dim) tensor} for AROUSAL_PAIRS
         self.head = None                 # (sklearn pipeline, threshold) when a head ships
         self.error: str | None = None
         self.lock = threading.Lock()
@@ -119,6 +128,8 @@ class ClapWeights:
                 processor = ClapProcessor.from_pretrained(MODEL_ID)
                 model = ClapModel.from_pretrained(MODEL_ID).eval().to(self.device)
                 self.text_embeds = self._text_embeddings(processor, model, CRY_PROMPTS + OTHER_PROMPTS)
+                self.pair_embeds = {name: self._text_embeddings(processor, model, pair)
+                                    for name, pair in AROUSAL_PAIRS.items()}
                 self.head = load_head()
                 self.processor, self.model = processor, model
                 self.error = None
@@ -179,6 +190,26 @@ class ClapWeights:
             arousal = weighted / cry_mass
         return cry_mass, arousal
 
+    def pair_scores(self, embedding: np.ndarray, pairs=None) -> dict[str, float]:
+        """Probability of the second prompt of each arousal pair, 0..1, from an audio embedding.
+
+        A two-way softmax at the model's own temperature, so the number is the
+        same whatever other prompts the detector carries.
+        """
+        import torch
+
+        self.load()
+        pairs = self.pair_embeds if pairs is None else pairs
+        audio = torch.as_tensor(np.asarray(embedding, dtype=np.float32))[None, :]
+        audio = audio / audio.norm(dim=-1, keepdim=True)
+        out = {}
+        with torch.no_grad():
+            scale = self.model.logit_scale_a.exp()
+            for name, text in pairs.items():
+                logits = (audio @ text.T) * scale
+                out[name] = float(logits.softmax(dim=-1)[0, 1])
+        return out
+
     def probability(self, embedding: np.ndarray) -> tuple[float, float | None]:
         """Cry probability as the app reports it: the head when one ships, else the zero-shot mass."""
         cry_mass, arousal = self.score(embedding)
@@ -225,6 +256,7 @@ class ClapDetector:
         self._buffer: deque = deque()
         self._buffered = 0
         self.last_arousal: float | None = None   # 0..1 from the fuss/cry/scream mix
+        self.last_pairs: dict[str, float] | None = None   # AROUSAL_PAIRS scores of the window
         self.last_embedding: np.ndarray | None = None   # CLAP audio embedding of the window
 
     # --- shared weights -----------------------------------------------------
@@ -293,6 +325,7 @@ class ClapDetector:
         probability, arousal = self.weights.probability(self.last_embedding)
         if arousal is not None:
             self.last_arousal = arousal
+        self.last_pairs = self.weights.pair_scores(self.last_embedding)
         return probability
 
 

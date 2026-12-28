@@ -17,7 +17,7 @@ Phase 1, research, with a first runnable skeleton of the app. Progress is tracke
 | Crying? | Is a baby crying right now | Cry detector on 1 s audio windows |
 | Need | Hungry, pain, tired, discomfort, burping | Cry reason classifier |
 | Mood | Calm, fussy, distressed | Combination of detector and stress score |
-| Stress | 0 to 100 | Pitch, loudness, cry burst rate over the last 30 s |
+| Cry intensity | 0 to 100 | Roughness of the cry (spectral entropy, amplitude modulation, voicing, pitch spread) and two CLAP prompt pairs over the last 30 s; see [docs/STRESS.md](docs/STRESS.md) |
 
 Everything runs on the parent's own device or a server they control. Audio is
 analysed live and is not stored unless the parent chooses to save a clip.
