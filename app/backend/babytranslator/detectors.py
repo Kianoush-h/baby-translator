@@ -20,6 +20,7 @@ from __future__ import annotations
 import os
 import threading
 from collections import deque
+from pathlib import Path
 
 import numpy as np
 
@@ -58,6 +59,10 @@ SILENCE_DB = -55.0
 # Windows above the gate can be scaled to this RMS level before CLAP so quiet
 # phone recordings are heard like close ones; None leaves the level alone.
 TARGET_DB: float | None = None
+# Optional supervised head on [embedding, zero-shot cry mass], built by
+# scripts/train_detector_head.py; used only when its metrics.json says it
+# passed the ship rule. BT_DETECTOR_HEAD=off disables it, or points elsewhere.
+HEAD_PATH = Path(__file__).resolve().parents[3] / "models" / "detector" / "head.joblib"
 DEFAULT_THREADS = 2
 
 
@@ -88,6 +93,7 @@ class ClapWeights:
         self.model = None
         self.processor = None
         self.text_embeds = None
+        self.head = None                 # (sklearn pipeline, threshold) when a head ships
         self.error: str | None = None
         self.lock = threading.Lock()
 
@@ -113,6 +119,7 @@ class ClapWeights:
                 processor = ClapProcessor.from_pretrained(MODEL_ID)
                 model = ClapModel.from_pretrained(MODEL_ID).eval().to(self.device)
                 self.text_embeds = self._text_embeddings(processor, model, CRY_PROMPTS + OTHER_PROMPTS)
+                self.head = load_head()
                 self.processor, self.model = processor, model
                 self.error = None
             except Exception as exc:  # noqa: BLE001 - any failure here is "detector unavailable"
@@ -172,14 +179,47 @@ class ClapWeights:
             arousal = weighted / cry_mass
         return cry_mass, arousal
 
+    def probability(self, embedding: np.ndarray) -> tuple[float, float | None]:
+        """Cry probability as the app reports it: the head when one ships, else the zero-shot mass."""
+        cry_mass, arousal = self.score(embedding)
+        if self.head is None:
+            return cry_mass, arousal
+        pipeline, _ = self.head
+        x = np.concatenate([np.asarray(embedding, dtype=np.float32), [cry_mass]])[None, :]
+        return float(pipeline.predict_proba(x)[0, 1]), arousal
+
+
+def load_head(path: Path | None = None):
+    """The shipped detection head and its threshold, or None.
+
+    Reads metrics.json next to the weights and refuses a head whose "ships"
+    flag is false, so an experiment left in models/ cannot change the app.
+    """
+    setting = os.environ.get("BT_DETECTOR_HEAD", "")
+    if setting.lower() == "off":
+        return None
+    path = Path(setting) if setting and path is None else (path or HEAD_PATH)
+    metrics = path.with_name("metrics.json")
+    if not path.exists() or not metrics.exists():
+        return None
+    import json
+
+    info = json.loads(metrics.read_text(encoding="utf-8"))
+    if not info.get("ships"):
+        return None
+    import joblib
+
+    bundle = joblib.load(path)
+    return bundle["head"], float(bundle.get("threshold", info.get("threshold", THRESHOLD)))
+
 
 class ClapDetector:
     """Zero-shot cry probability over the last `window_s` seconds of one connection."""
 
-    def __init__(self, window_s: float = 5.0, threshold: float = THRESHOLD, device: str = "cpu",
+    def __init__(self, window_s: float = 5.0, threshold: float | None = None, device: str = "cpu",
                  weights: ClapWeights | None = None):
         self.window_s = window_s
-        self.threshold = threshold
+        self._threshold = threshold
         self.device = device
         self.weights = weights or ClapWeights(device)
         self._buffer: deque = deque()
@@ -188,6 +228,15 @@ class ClapDetector:
         self.last_embedding: np.ndarray | None = None   # CLAP audio embedding of the window
 
     # --- shared weights -----------------------------------------------------
+    @property
+    def threshold(self) -> float:
+        """Explicit value if given, else the shipped head's, else THRESHOLD."""
+        if self._threshold is not None:
+            return self._threshold
+        if self.weights.head is not None:
+            return self.weights.head[1]
+        return THRESHOLD
+
     @property
     def ready(self) -> bool:
         return self.weights.ready
@@ -201,7 +250,7 @@ class ClapDetector:
 
     def fresh(self) -> "ClapDetector":
         """A detector for a new connection: same weights, empty rolling buffer."""
-        return ClapDetector(self.window_s, self.threshold, self.device, weights=self.weights)
+        return ClapDetector(self.window_s, self._threshold, self.device, weights=self.weights)
 
     def text_embeddings(self, prompts: tuple[str, ...]):
         return self.weights.text_embeddings(prompts)
@@ -241,10 +290,10 @@ class ClapDetector:
             self.last_embedding = None
             return 0.0
         self.last_embedding = self.embed(level_normalise(window, TARGET_DB), sr)
-        cry_mass, arousal = self.score(self.last_embedding)
+        probability, arousal = self.weights.probability(self.last_embedding)
         if arousal is not None:
             self.last_arousal = arousal
-        return cry_mass
+        return probability
 
 
 def _describe_load_failure(exc: Exception) -> str:

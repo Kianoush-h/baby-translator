@@ -107,6 +107,39 @@ python -X utf8 scripts/eval_detector.py clips --per-source 400 --folds 4,5 --tar
 python -X utf8 scripts/eval_detector.py external --target-db -20 --out data/eval/detector
 ```
 
+## Supervised head with band-limit augmentation, tried and not shipped
+
+`scripts/train_detector_head.py`: logistic head on [CLAP embedding, zero-shot
+cry mass], trained on hoyyu1 folds 1 to 3 (1,440 clips) plus every training
+cry band-limited to 4 kHz and to 6 kHz (1,402 extra rows). C and threshold
+by leave-one-fold-out on folds 1 to 3 only (C 0.3, threshold 0.39, AUC
+0.9994). Evaluation sets were not tuned on. Ship rule fixed in advance:
+donateacry recall at least 0.80, hoyyu1 false positives at most 3 % per
+source, ESC-50 false positives at most 2 %.
+
+| Set | Number | Zero-shot (shipped) | Head |
+| --- | --- | --- | --- |
+| hoyyu1 folds 4 and 5 | AUC | 0.994 | 0.998 |
+| hoyyu1 folds 4 and 5 | Recall, iFLYTEK cries | 0.88 | 0.98 |
+| hoyyu1 folds 4 and 5 | Worst false-positive source | 2.9 % (human non-speech) | 2.0 % (household) |
+| ESC-50 cries | Recall | 0.90 | 1.00 |
+| donateacry 8 kHz | Recall | 0.72 | **0.83** |
+| ESC-50 negatives | False positives | 0.8 % | **4.2 %** (cow 2/2, sheep 2/2, pig 2/3, frog 2/4, siren 1/11, snoring 1/8) |
+
+Two of three conditions pass; ESC-50 false positives fail, and the misses
+are one family: farm animals, which hoyyu1 has no negatives for, so the head
+never learnt them while the prompts carry them from CLAP's pre-training.
+Fixing that by adding ESC-50 to training or moving the threshold on the
+ESC-50 result would be tuning on the evaluation set, so the head is left
+unshipped (`models/detector/metrics.json` has `"ships": false` and
+`detectors.load_head` refuses it). The route that stays inside the protocol
+is a non-ESC-50 animal and outdoor negative source in training (FSD50K or
+AudioSet), then the same three tests again.
+
+```
+python -X utf8 scripts/train_detector_head.py --cache data/eval/detector --out models/detector
+```
+
 ## Smoothing, measured on a stream
 
 Forty 15 s segments alternating cry and not cry (three hoyyu1 clips each),
