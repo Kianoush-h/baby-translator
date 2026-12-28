@@ -82,11 +82,24 @@ def context_for(row: dict) -> np.ndarray:
 
 def embed(args: argparse.Namespace) -> None:
     import torch
-    from transformers import AutoFeatureExtractor, AutoModel
+    from transformers import AutoFeatureExtractor, AutoModel, ClapModel, ClapProcessor
 
     torch.set_num_threads(max(1, args.threads))
-    extractor = AutoFeatureExtractor.from_pretrained(args.encoder)
-    model = AutoModel.from_pretrained(args.encoder).eval()
+    is_clap = "clap" in args.encoder.lower()
+    if is_clap:
+        processor = ClapProcessor.from_pretrained(args.encoder)
+        model = ClapModel.from_pretrained(args.encoder).eval()
+    else:
+        extractor = AutoFeatureExtractor.from_pretrained(args.encoder)
+        model = AutoModel.from_pretrained(args.encoder).eval()
+
+    def encode(audio: np.ndarray) -> np.ndarray:
+        with torch.no_grad():
+            if is_clap:
+                inputs = processor(audio=audio, sampling_rate=48000, return_tensors="pt")
+                return model.get_audio_features(**inputs).squeeze(0).numpy()
+            inputs = extractor(audio, sampling_rate=TARGET_SR, return_tensors="pt")
+            return model(**inputs).last_hidden_state.mean(dim=1).squeeze(0).numpy()
     ages = {r["file"]: r["age_months"] for r in csv.DictReader(open(args.bouts_manifest, encoding="utf-8"))}
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -100,10 +113,10 @@ def embed(args: argparse.Namespace) -> None:
         rows.sort(key=lambda r: r["file"])
         for i, row in enumerate(rows):
             audio = read_window(Path(args.bouts), row, cache)
-            inputs = extractor(audio, sampling_rate=TARGET_SR, return_tensors="pt")
-            with torch.no_grad():
-                hidden = model(**inputs).last_hidden_state
-            feats.append(hidden.mean(dim=1).squeeze(0).numpy())
+            if is_clap:
+                from scipy.signal import resample_poly
+                audio = resample_poly(audio, 3, 1).astype(np.float32)   # CLAP expects 48 kHz
+            feats.append(encode(audio))
             row["age_months"] = ages.get(row["file"], "")
             ctxs.append(context_for(row))
             labels.append(LABELS.index(row["cause"]))
