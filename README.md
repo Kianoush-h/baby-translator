@@ -69,10 +69,17 @@ Environment variables read by the server:
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `BT_DETECTOR` | `heuristic` | `clap` for the CLAP zero-shot detector (needs the `models` extra and the cached weights) |
+| `BT_DETECTOR_HEAD` | `models/detector/head.joblib` | The supervised detection head on top of CLAP; `off` keeps the zero-shot prompts only, a path points at another head |
 | `BT_THREADS` | `2` | Torch CPU threads for inference; keep it at 2 on a shared machine |
 | `HF_HOME` | Hugging Face default | Folder holding the cached `laion/clap-htsat-unfused` weights |
 | `BT_TOKEN` | unset | Access token required on the WebSocket and the data endpoints; needed for a non-loopback `--host` |
 | `BT_ALLOWED_HOSTS` | unset | Extra host names the server may be reached as (comma separated) |
+
+The CLAP detector uses a small supervised head when `models/detector/head.joblib`
+is present and its `metrics.json` says it passed the ship rule (donateacry recall
+0.871 against 0.746 zero-shot, no new false alarms; [research/detection-eval.md](research/detection-eval.md)).
+The head is not in git; a fresh clone runs zero-shot until it is rebuilt with the
+commands at the end of the round-2 section of that file (`scripts/detector_round2.py`).
 
 `scripts/ws_latency.py` streams real cry windows to a running server and prints
 the end-to-end latency per window and how many windows were skipped;

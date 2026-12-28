@@ -40,7 +40,7 @@ Browser (app/frontend)                      Server (app/backend)
 
 | Method and path | Returns |
 | --- | --- |
-| `GET /api/health` | Version, sample rate, detector class and readiness, learning status |
+| `GET /api/health` | Version, sample rate, detector class and readiness, `detector_head` (its threshold, or null when zero-shot), learning status |
 | `GET /api/access` | 200 when the calling page may connect (same origin and, if set, the token); see docs/PRIVACY.md |
 | `GET /api/episodes` | Today's cry episodes for this server process, newest first, with the daily summary |
 | `GET /api/episodes.csv` | Download: today's episodes and confirmations as one CSV (`kind` column: `episode` or `confirmation`) |

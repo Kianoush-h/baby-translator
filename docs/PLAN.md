@@ -48,6 +48,7 @@ the final result before it is called done.
 | 2026-12-28 | Reason is learnt per baby from confirmations plus the parent's context | The only signal that is above chance, recording-disjoint 0.41 |
 | 2026-12-28 | Stress card is labelled Cry intensity | Pain versus no-pain AUC is 0.61 on pain-rated recordings; the index is honest as intensity, not as pain |
 | 2026-12-28 | Zero-shot CLAP detector kept; supervised head not shipped | Head raised 8 kHz phone recall 0.72 to 0.83 but false alarms on farm animals rose to 4.2 percent |
+| 2026-12-28 | Round 2: supervised head shipped on top of CLAP, retrained with FSD50K animal and outdoor negatives and band-limited copies of everything | donateacry recall 0.871 (zero-shot 0.746), ESC-50 false alarms 0.10 percent over all 1,960 negatives, hoyyu1 worst source 2.2 percent; the head stays outside git behind a ships flag |
 
 ## Round 1 result
 
