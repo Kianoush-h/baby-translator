@@ -22,6 +22,8 @@ labeled dataset.
 1. Browser microphone capture, 1 s windows, streamed to the backend.
 2. Cry detector, then reason classifier, then stress score.
 3. Live result screen for the parent.
+4. Context inputs from the parent (age, last feed, last sleep, last diaper
+   change) combined with the cry model as priors.
 
 ### Phase 3. Improvement round
 
