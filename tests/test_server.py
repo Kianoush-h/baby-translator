@@ -65,3 +65,54 @@ def test_context_frame_is_echoed_and_feedback_is_stored(tmp_path, monkeypatch):
     records = list(tmp_path.glob("*.jsonl"))
     assert len(records) == 1
     assert len(list(tmp_path.glob("*.wav"))) == 1
+
+
+class SlowDetector:
+    """Takes a fixed time per window, like a model on a busy CPU."""
+
+    def __init__(self, delay: float = 0.3):
+        self.delay = delay
+        self.calls = 0
+
+    def cry_probability(self, audio, sr, feats):
+        import time
+        time.sleep(self.delay)
+        self.calls += 1
+        return 0.9
+
+
+def test_answers_carry_frame_numbers_and_no_drops_when_keeping_up():
+    with client.websocket_connect("/ws") as ws:
+        for i in range(3):
+            ws.send_bytes(cry_like().astype("<f4").tobytes())
+            result = ws.receive_json()
+            assert result["frame"] == i + 1
+            assert result["dropped"] == 0
+
+
+def test_server_analyses_the_newest_window_and_skips_stale_ones(monkeypatch):
+    from babytranslator import server
+    slow = SlowDetector(0.3)
+    monkeypatch.setattr(server, "DETECTOR", slow)
+    with client.websocket_connect("/ws") as ws:
+        for _ in range(6):                      # a burst, far faster than 0.3 s per window
+            ws.send_bytes(cry_like().astype("<f4").tobytes())
+        first = ws.receive_json()
+        second = ws.receive_json()
+    assert first["frame"] == 1
+    assert second["frame"] == 6                 # frames 2 to 5 were skipped, not queued
+    assert second["dropped"] == 4
+    assert second["t"] == 6.0                   # skipped audio still counts as time heard
+    assert slow.calls == 2
+
+
+def test_each_connection_has_its_own_rolling_buffer(monkeypatch):
+    from babytranslator import server
+    from babytranslator.detectors import ClapDetector
+    shared = ClapDetector(window_s=2.0)
+    monkeypatch.setattr(server, "DETECTOR", shared)
+    a = server.new_pipeline().detector
+    b = server.new_pipeline().detector
+    assert a is not b and a.weights is b.weights is shared.weights
+    a.absorb(np.ones(SAMPLE_RATE, dtype=np.float32), SAMPLE_RATE)
+    assert len(b._buffer) == 0

@@ -80,3 +80,21 @@ def test_clap_detects_real_cries():
 @pytest.mark.skipif(not CACHED, reason="CLAP weights not in the local cache")
 def test_pipeline_threshold_follows_the_detector():
     assert Pipeline(detector=ClapDetector(threshold=0.66), sr=SR).cry_threshold == 0.66
+
+
+def test_thread_count_comes_from_bt_threads(monkeypatch):
+    from babytranslator.detectors import torch_threads
+    monkeypatch.setenv("BT_THREADS", "3")
+    assert torch_threads() == 3
+    monkeypatch.setenv("BT_THREADS", "junk")
+    assert torch_threads() == 2
+    monkeypatch.delenv("BT_THREADS")
+    assert torch_threads() == 2
+
+
+def test_fresh_detectors_share_weights_but_not_audio():
+    a = ClapDetector(window_s=2.0)
+    b = a.fresh()
+    assert a.weights is b.weights
+    a.absorb(np.ones(SR, dtype=np.float32), SR)
+    assert len(a._buffer) == 1 and len(b._buffer) == 0

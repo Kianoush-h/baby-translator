@@ -2,17 +2,28 @@
 
 Protocol
 - The client connects to /ws and sends binary frames: little-endian float32 PCM,
-  mono, 16 kHz, one second per frame.
-- The server answers each frame with one JSON object (see pipeline.Analysis).
+  mono, 16 kHz, one second per frame (at most MAX_FRAME_S seconds).
+- The server answers each analysed frame with one JSON object (see
+  pipeline.Analysis). When frames arrive faster than they can be analysed the
+  newest one is analysed and the stale ones are skipped; `frame` and `dropped`
+  in the answer say which window it describes and how many were skipped so far.
 - A text frame "reset" clears the history for that connection.
 - A text frame "context <json>" sets the parent context (see context.Context).
 - A text frame "feedback <reason>" stores what the baby actually wanted, with
   the context, the last distribution and the last few seconds of audio.
+- Problems are reported as {"error": <code>, "message": <text>}; the connection
+  stays open.
+
+Model inference runs in a worker thread so the event loop keeps reading frames;
+the CLAP weights are loaded once at startup, in the background.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import numpy as np
@@ -21,71 +32,171 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from .detectors import make_detector
+from .detectors import make_detector, torch_threads
 from .feedback import FeedbackStore
 from .pipeline import Pipeline
 from .reasons import PersonalReasonModel
 
+log = logging.getLogger("babytranslator")
+
 SAMPLE_RATE = 16000
+MAX_FRAME_S = 10                      # longest audio frame accepted
+MAX_FRAME_BYTES = MAX_FRAME_S * SAMPLE_RATE * 4
+MAX_SKIPPED = 5                       # stale windows still fed to the history when behind
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 ROOT = Path(__file__).resolve().parents[3]
 FEEDBACK = FeedbackStore(ROOT / "data" / "feedback")
 REASONS = PersonalReasonModel(FEEDBACK, ROOT / "models" / "reason" / "reason_head.joblib")
-
-app = FastAPI(title="Baby Translator", version=__version__)
-DETECTOR = make_detector()          # shared across connections, loaded once
+DETECTOR = make_detector()            # weights shared across connections, loaded once
 
 
 def new_pipeline() -> Pipeline:
-    return Pipeline(detector=DETECTOR, reasons=REASONS, sr=SAMPLE_RATE)
+    detector = DETECTOR.fresh() if hasattr(DETECTOR, "fresh") else DETECTOR
+    return Pipeline(detector=detector, reasons=REASONS, sr=SAMPLE_RATE)
+
+
+def detector_status() -> dict:
+    """Readiness of the shared detector; heuristic detectors are always ready."""
+    ready = getattr(DETECTOR, "ready", True)
+    error = getattr(DETECTOR, "error", None)
+    return {"detector": type(DETECTOR).__name__, "detector_ready": bool(ready),
+            "detector_error": error, "threads": torch_threads()}
+
+
+def _preload() -> None:
+    try:
+        DETECTOR.load()
+        log.info("detector ready: %s", type(DETECTOR).__name__)
+    except Exception as exc:  # noqa: BLE001 - reported through /api/health
+        log.error("detector failed to load: %s", exc)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if hasattr(DETECTOR, "load") and not getattr(DETECTOR, "ready", True):
+        asyncio.get_running_loop().run_in_executor(None, _preload)
+    yield
+
+
+app = FastAPI(title="Baby Translator", version=__version__, lifespan=lifespan)
 
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True, "version": __version__, "sample_rate": SAMPLE_RATE,
-            "detector": type(DETECTOR).__name__, "learning": REASONS.status()}
+    status = detector_status()
+    return {"ok": status["detector_error"] is None, "version": __version__,
+            "sample_rate": SAMPLE_RATE, "max_frame_s": MAX_FRAME_S,
+            **status, "learning": REASONS.status()}
+
+
+class Session:
+    """Per-connection state shared by the reader and the worker task."""
+
+    def __init__(self) -> None:
+        self.pipeline = new_pipeline()
+        self.last_dist: dict[str, float] = {}
+        self.pending: list[tuple[int, np.ndarray]] = []   # (frame number, audio), oldest first
+        self.frames = 0
+        self.dropped = 0
+        self.wake = asyncio.Event()
+        self.send_lock = asyncio.Lock()
+
+    def push(self, audio: np.ndarray) -> None:
+        self.frames += 1
+        self.pending.append((self.frames, audio))
+        if len(self.pending) > MAX_SKIPPED + 1:
+            del self.pending[0]
+        self.wake.set()
+
+    def take(self) -> tuple[int, np.ndarray, list[np.ndarray]] | None:
+        """The newest pending window plus the stale ones to absorb; counts the drops."""
+        if not self.pending:
+            return None
+        items, self.pending = self.pending, []
+        frame, audio = items[-1]
+        stale = [a for _, a in items[:-1]]
+        self.dropped += len(items) - 1
+        return frame, audio, stale
+
+
+async def _send(ws: WebSocket, session: Session, payload: dict) -> None:
+    async with session.send_lock:
+        await ws.send_json(payload)
+
+
+async def _worker(ws: WebSocket, session: Session) -> None:
+    while True:
+        await session.wake.wait()
+        session.wake.clear()
+        while (item := session.take()) is not None:
+            frame, audio, stale = item
+            pipeline = session.pipeline
+            try:
+                result = await asyncio.to_thread(pipeline.analyse, audio, stale)
+            except RuntimeError as exc:
+                await _send(ws, session, {"error": "detector_unavailable", "message": str(exc),
+                                          "frame": frame})
+                continue
+            result.frame, result.dropped = frame, session.dropped
+            if result.need_dist:
+                session.last_dist = result.need_dist
+            await _send(ws, session, result.to_dict())
 
 
 @app.websocket("/ws")
 async def analyse(ws: WebSocket) -> None:
     await ws.accept()
-    pipeline = new_pipeline()
-    last_dist: dict[str, float] = {}
+    session = Session()
+    worker = asyncio.create_task(_worker(ws, session))
     try:
         while True:
             message = await ws.receive()
             if message.get("type") == "websocket.disconnect":
                 break
             if (text := message.get("text")) is not None:
-                if text == "reset":
-                    pipeline = new_pipeline()
-                elif text.startswith("context "):
-                    try:
-                        pipeline.set_context(json.loads(text[8:]))
-                    except json.JSONDecodeError:
-                        pass
-                elif text.startswith("feedback "):
-                    try:
-                        FEEDBACK.save(text[9:].strip(), pipeline.context, last_dist,
-                                      pipeline.recent_audio(), SAMPLE_RATE, pipeline.last_embedding())
-                        REASONS.refresh()
-                        await ws.send_json({"feedback": "saved", "count": FEEDBACK.count(),
-                                            "learning": REASONS.status()})
-                    except ValueError:
-                        await ws.send_json({"feedback": "rejected"})
+                await _handle_text(ws, session, text)
                 continue
             data = message.get("bytes")
             if not data:
                 continue
+            if len(data) > MAX_FRAME_BYTES:
+                await _send(ws, session, {"error": "frame_too_long",
+                                          "message": f"Audio frames are capped at {MAX_FRAME_S} s"})
+                continue
+            if len(data) % 4:
+                await _send(ws, session, {"error": "bad_frame",
+                                          "message": "Expected little-endian float32 samples"})
+                continue
             audio = np.frombuffer(data, dtype="<f4")
             if audio.size < SAMPLE_RATE // 4:
                 continue
-            result = pipeline.analyse(audio)
-            if result.need_dist:
-                last_dist = result.need_dist
-            await ws.send_json(result.to_dict())
+            session.push(audio)
     except WebSocketDisconnect:
         pass
+    finally:
+        worker.cancel()
+
+
+async def _handle_text(ws: WebSocket, session: Session, text: str) -> None:
+    if text == "reset":
+        session.pipeline = new_pipeline()
+    elif text.startswith("context "):
+        try:
+            session.pipeline.set_context(json.loads(text[8:]))
+        except json.JSONDecodeError:
+            await _send(ws, session, {"error": "bad_context", "message": "Context must be JSON"})
+    elif text.startswith("feedback "):
+        pipeline = session.pipeline
+        try:
+            FEEDBACK.save(text[9:].strip(), pipeline.context, session.last_dist,
+                          pipeline.recent_audio(), SAMPLE_RATE, pipeline.last_embedding())
+            REASONS.refresh()
+            await _send(ws, session, {"feedback": "saved", "count": FEEDBACK.count(),
+                                      "learning": REASONS.status()})
+        except ValueError:
+            await _send(ws, session, {"feedback": "rejected"})
+    else:
+        await _send(ws, session, {"error": "unknown_frame", "message": "Unknown text frame"})
 
 
 @app.get("/")

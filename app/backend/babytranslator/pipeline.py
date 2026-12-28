@@ -32,6 +32,8 @@ class Analysis:
     f0_hz: float
     context_known: list[str] = field(default_factory=list)
     learning: dict = field(default_factory=dict)
+    frame: int = 0        # 1-based count of windows received on the connection
+    dropped: int = 0      # windows skipped so far because the server was behind
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -149,7 +151,17 @@ class Pipeline:
         """The last few seconds heard, for a confirmation record."""
         return np.concatenate(list(self._recent)) if self._recent else np.zeros(0, dtype=np.float32)
 
-    def analyse(self, audio: np.ndarray) -> Analysis:
+    def absorb(self, audio: np.ndarray) -> None:
+        """Account for a window that was heard but not scored (the server was behind)."""
+        audio = np.asarray(audio, dtype=np.float32)
+        self._t += len(audio) / self.sr
+        self._recent.append(audio)
+        if hasattr(self.detector, "absorb"):
+            self.detector.absorb(audio, self.sr)
+
+    def analyse(self, audio: np.ndarray, skipped: list[np.ndarray] | None = None) -> Analysis:
+        for old in skipped or ():
+            self.absorb(old)
         audio = np.asarray(audio, dtype=np.float32)
         self._t += len(audio) / self.sr
         self._recent.append(audio)

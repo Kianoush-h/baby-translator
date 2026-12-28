@@ -47,6 +47,19 @@ Press "Start listening", allow the microphone, and the four cards update once a
 second. The current build uses a simple acoustic detector and a placeholder
 reason model; the trained models arrive with issues #5 to #7.
 
+## Settings
+
+Environment variables read by the server:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `BT_DETECTOR` | `heuristic` | `clap` for the CLAP zero-shot detector (needs the `models` extra and the cached weights) |
+| `BT_THREADS` | `2` | Torch CPU threads for inference; keep it at 2 on a shared machine |
+| `HF_HOME` | Hugging Face default | Folder holding the cached `laion/clap-htsat-unfused` weights |
+
+`scripts/ws_latency.py` streams real cry windows to a running server and prints
+the end-to-end latency per window and how many windows were skipped.
+
 ## Tests
 
 ```bash
