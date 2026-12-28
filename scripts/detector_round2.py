@@ -322,7 +322,8 @@ def fit_head(x: np.ndarray, y: np.ndarray, C: float):
     from sklearn.pipeline import make_pipeline
     from sklearn.preprocessing import StandardScaler
 
-    return make_pipeline(StandardScaler(), LogisticRegression(max_iter=5000, C=C, class_weight="balanced")).fit(x, y)
+    # scikit-learn 1.10 names the regularisation alpha = 1 / C
+    return make_pipeline(StandardScaler(), LogisticRegression(max_iter=5000, alpha=1.0 / C, class_weight="balanced")).fit(x, y)
 
 
 def negative_groups(source: np.ndarray) -> np.ndarray:
@@ -509,7 +510,7 @@ def mix_variant(head_variant: dict, train: dict, feats: Features) -> dict:
         m = fold == f
         p_head[m] = fit_head(x_all[~m], y[~m], head_variant["C"]).predict_proba(x_all[m])[:, 1]
     z = np.column_stack([logit(train["mass"]), logit(p_head)])
-    mix = LogisticRegression(C=1.0, class_weight="balanced", max_iter=1000).fit(z, y)
+    mix = LogisticRegression(alpha=1.0, class_weight="balanced", max_iter=1000).fit(z, y)
     p = gated(mix.predict_proba(z)[:, 1], train["level"])
     rules = choose_threshold(y, p, train["source"], 0.01)
     print(f"mix: coefficients {np.round(mix.coef_[0], 3)} intercept {round(float(mix.intercept_[0]), 3)} "
