@@ -46,13 +46,20 @@ function sendFeedback(answer) {
   ui.feedbackStatus.textContent = "Saving…";
 }
 
+// Connection: the socket reconnects by itself with backoff while the microphone is on.
+const TOKEN = new URLSearchParams(location.search).get("token");
+const WS_URL = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws${TOKEN ? `?token=${encodeURIComponent(TOKEN)}` : ""}`;
+let reconnectTimer = null;
+let reconnectDelay = 1000;
+let everConnected = false;
+
 async function start() {
   ui.start.disabled = true;
   setStatus("Asking for the microphone…");
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   } catch (err) {
-    setStatus("Microphone access was refused.");
+    setStatus(err && err.name === "NotFoundError" ? "No microphone was found." : "Microphone access was refused. Allow it in the browser's site settings and try again.");
     ui.start.disabled = false;
     return;
   }
@@ -62,37 +69,84 @@ async function start() {
   workletNode = new AudioWorkletNode(audioContext, "window-collector");
   source.connect(workletNode);
 
-  socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
-  socket.binaryType = "arraybuffer";
-  socket.onopen = () => { setStatus(`Listening at ${audioContext.sampleRate} Hz`); sendContext(); };
-  socket.onmessage = (event) => {
-    const data = JSON.parse(event.data);
-    if (data.feedback) {
-      feedbackCount = data.count || feedbackCount;
-      if (data.learning) ui.learning.textContent = learningText(data.learning);
-      ui.feedbackStatus.textContent = data.feedback === "saved" ? `Saved. ${feedbackCount} confirmation${feedbackCount === 1 ? "" : "s"} so far.` : "Not saved.";
-      return;
-    }
-    render(data);
-  };
-  socket.onclose = () => { if (stream) setStatus("Connection closed."); };
-  socket.onerror = () => setStatus("Could not reach the analysis server.");
-
   workletNode.port.onmessage = (event) => {
     const samples = event.data;
-    if (socket.readyState !== WebSocket.OPEN) return;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
     const resampled = audioContext.sampleRate === TARGET_RATE ? samples : resample(samples, audioContext.sampleRate, TARGET_RATE);
     socket.send(resampled.buffer);
   };
   ui.stop.disabled = false;
+  await checkHealth();
+  connect();
+}
+
+async function checkHealth() {
+  try {
+    const res = await fetch(`/api/health${TOKEN ? `?token=${encodeURIComponent(TOKEN)}` : ""}`);
+    const h = await res.json();
+    if (h.detector_error) setStatus(h.detector_error);
+    else if (h.detector_ready === false) setStatus("Connected. The cry model is still loading, first results in a moment…");
+  } catch (err) {
+    setStatus("Could not reach the analysis server. Is it running? Retrying…");
+  }
+}
+
+function connect() {
+  if (!stream) return;
+  socket = new WebSocket(WS_URL);
+  socket.binaryType = "arraybuffer";
+  socket.onopen = () => {
+    reconnectDelay = 1000;
+    everConnected = true;
+    setStatus(`Listening at ${audioContext.sampleRate} Hz`);
+    sendContext();
+  };
+  socket.onmessage = (event) => {
+    const data = JSON.parse(event.data);
+    if (data.error) {
+      setStatus(data.message || data.error);
+      return;
+    }
+    if (data.feedback) {
+      feedbackCount = data.count || feedbackCount;
+      if (data.learning) ui.learning.textContent = learningText(data.learning);
+      ui.feedbackStatus.textContent = data.feedback === "saved" ? `Saved. ${feedbackCount} confirmation${feedbackCount === 1 ? "" : "s"} so far.`
+        : data.feedback === "too_soon" ? "One confirmation every few seconds, please." : "Not saved.";
+      return;
+    }
+    render(data);
+  };
+  socket.onclose = (event) => {
+    socket = null;
+    if (!stream) return;
+    if (event.code === 1008) {
+      setStatus(`The server refused this connection (${event.reason || "not allowed"}). Open the page from the server's own address${TOKEN ? "" : ", with ?token= if one is set"}.`);
+      stop();
+      return;
+    }
+    scheduleReconnect();
+  };
+  socket.onerror = () => { /* onclose follows and schedules the retry */ };
+}
+
+function scheduleReconnect() {
+  const seconds = Math.round(reconnectDelay / 1000);
+  setStatus(everConnected ? `Connection lost. Reconnecting in ${seconds} s…` : `Cannot reach the analysis server. Retrying in ${seconds} s…`);
+  reconnectTimer = setTimeout(() => { reconnectTimer = null; if (stream) { setStatus("Reconnecting…"); connect(); } }, reconnectDelay);
+  reconnectDelay = Math.min(reconnectDelay * 2, 30000);
 }
 
 function stop() {
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  reconnectTimer = null;
+  reconnectDelay = 1000;
+  everConnected = false;
   if (workletNode) workletNode.disconnect();
   if (stream) stream.getTracks().forEach((t) => t.stop());
   if (audioContext) audioContext.close();
-  if (socket) socket.close();
+  const s = socket;
   stream = audioContext = socket = workletNode = null;
+  if (s) s.close();
   ui.stop.disabled = true;
   ui.start.disabled = false;
   setStatus("Microphone off");

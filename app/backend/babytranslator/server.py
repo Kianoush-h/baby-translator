@@ -27,15 +27,17 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import numpy as np
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import __version__
 from .detectors import make_detector, torch_threads
 from .feedback import FeedbackStore
 from .pipeline import Pipeline
 from .reasons import PersonalReasonModel
+from .security import POLICY_VIOLATION, allowed_hosts, guard_request, websocket_allowed
 
 log = logging.getLogger("babytranslator")
 
@@ -79,6 +81,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Baby Translator", version=__version__, lifespan=lifespan)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=sorted(allowed_hosts()) + ["testserver"])
 
 
 @app.get("/api/health")
@@ -145,6 +148,9 @@ async def _worker(ws: WebSocket, session: Session) -> None:
 
 @app.websocket("/ws")
 async def analyse(ws: WebSocket) -> None:
+    if (reason := await websocket_allowed(ws)) is not None:
+        await ws.close(code=POLICY_VIOLATION, reason=reason)
+        return
     await ws.accept()
     session = Session()
     worker = asyncio.create_task(_worker(ws, session))
@@ -170,7 +176,9 @@ async def analyse(ws: WebSocket) -> None:
             audio = np.frombuffer(data, dtype="<f4")
             if audio.size < SAMPLE_RATE // 4:
                 continue
-            session.push(audio)
+            if not np.all(np.isfinite(audio)):
+                audio = np.nan_to_num(audio, nan=0.0, posinf=1.0, neginf=-1.0)
+            session.push(np.clip(audio, -1.0, 1.0))
     except WebSocketDisconnect:
         pass
     finally:
@@ -182,9 +190,12 @@ async def _handle_text(ws: WebSocket, session: Session, text: str) -> None:
         session.pipeline = new_pipeline()
     elif text.startswith("context "):
         try:
-            session.pipeline.set_context(json.loads(text[8:]))
-        except json.JSONDecodeError:
-            await _send(ws, session, {"error": "bad_context", "message": "Context must be JSON"})
+            data = json.loads(text[8:])
+            if not isinstance(data, dict):
+                raise ValueError("context must be an object")
+            session.pipeline.set_context(data)
+        except (ValueError, TypeError):
+            await _send(ws, session, {"error": "bad_context", "message": "Context must be a JSON object"})
     elif text.startswith("feedback "):
         pipeline = session.pipeline
         try:
