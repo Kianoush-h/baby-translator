@@ -10,7 +10,10 @@ The certificate is a self-signed CA (basicConstraints CA:TRUE) so that iOS and
 Android accept it in their certificate trust settings, with subjectAltName for
 every address the phone might use, serverAuth as the extended key usage, an
 ECDSA P-384 key signed with SHA-384, and a validity under 825 days, which is
-what iOS requires of TLS server certificates.
+what iOS requires of TLS server certificates. A critical NameConstraints
+extension limits the CA to those same names, so even a leaked key could not
+sign a certificate for another site. The private key is created owner-only
+(0600 in a 0700 folder) and never leaves the server machine.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from __future__ import annotations
 import datetime as dt
 import io
 import ipaddress
+import os
 import socket
 import sys
 from pathlib import Path
@@ -84,12 +88,13 @@ def issue_certificate(folder: Path, names: list[str]) -> tuple[Path, Path]:
     from cryptography.hazmat.primitives.asymmetric import ec
     from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
-    folder.mkdir(parents=True, exist_ok=True)
+    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     key = ec.generate_private_key(ec.SECP384R1())
     subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Baby Translator (home server)"),
                          x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Baby Translator")])
     now = dt.datetime.now(dt.timezone.utc)
     san = [x509.IPAddress(ipaddress.ip_address(n)) if _is_ip(n) else x509.DNSName(n) for n in names]
+    permitted = [x509.IPAddress(ipaddress.ip_network(n)) if _is_ip(n) else x509.DNSName(n) for n in names]
     cert = (x509.CertificateBuilder()
             .subject_name(subject).issuer_name(subject)
             .public_key(key.public_key())
@@ -102,17 +107,25 @@ def issue_certificate(folder: Path, names: list[str]) -> tuple[Path, Path]:
                                          content_commitment=False, data_encipherment=False, key_agreement=False,
                                          crl_sign=False, encipher_only=False, decipher_only=False), critical=True)
             .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
+            .add_extension(x509.NameConstraints(permitted_subtrees=permitted, excluded_subtrees=None), critical=True)
             .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
             .sign(key, hashes.SHA384()))
     cert_path, key_path = folder / CERT_NAME, folder / KEY_NAME
+    pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+    _write_private(key_path, pem)
     cert_path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
-    key_path.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                                           serialization.NoEncryption()))
-    try:
-        key_path.chmod(0o600)
-    except OSError:
-        pass
     return cert_path, key_path
+
+
+def _write_private(path: Path, data: bytes) -> None:
+    """Create `path` owner-only from the first byte: any old file is removed, O_EXCL refuses a race."""
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        pass
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(data)
 
 
 def ensure_certificate(folder: Path, names: list[str]) -> tuple[Path, Path, bool]:

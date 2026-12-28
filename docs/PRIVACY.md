@@ -14,6 +14,7 @@ own machine or one they control; nothing leaves it.
 | Audio clip with a confirmation | Yes, the last 10 s of the cry, float32 WAV | `data/feedback/YYYYMMDD-HHMMSS-<answer>.wav` | Until deleted |
 | Personal reason model | Fitted in memory from the records above | RAM | Rebuilt from the records at start |
 | Logs | Start-up and detector status only. No request lines (access log off), no audio, context or answers | console | |
+| TLS certificate and private key (`run.py --https`) | Yes. The certificate is public and is served at `/baby-translator.crt` for the phone to install; the key is created owner-only (0600 in a 0700 folder) and never served. The certificate is a CA limited by a critical name constraint to this machine's own names and addresses, so the key could not sign a certificate for any other site | `data/tls/` | Until deleted; reissued when the address changes or 30 days before expiry (820-day validity) |
 
 `data/` is excluded from git. The server never writes audio outside the
 confirmation path; `tests/test_privacy.py` watches the data folder during a

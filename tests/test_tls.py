@@ -1,6 +1,8 @@
 """HTTPS for the phone: certificate issue and reuse, start URL, QR code, certificate download."""
 
 import datetime as dt
+import os
+import stat
 
 import pytest
 from fastapi.testclient import TestClient
@@ -28,6 +30,28 @@ def test_certificate_is_issued_for_every_name_and_reused(tmp_path):
     first = cert.read_bytes()
     assert tls.ensure_certificate(tmp_path, NAMES)[2] is False
     assert cert.read_bytes() == first
+
+
+def test_ca_is_name_constrained_to_this_machine(tmp_path):
+    cert, _, _ = tls.ensure_certificate(tmp_path, NAMES)
+    parsed = x509.load_pem_x509_certificate(cert.read_bytes())
+    ext = parsed.extensions.get_extension_for_class(x509.NameConstraints)
+    assert ext.critical and ext.value.excluded_subtrees is None
+    permitted = ext.value.permitted_subtrees
+    assert {str(v.value) for v in permitted if isinstance(v, x509.IPAddress)} == {"10.0.0.5/32", "127.0.0.1/32"}
+    assert {v.value for v in permitted if isinstance(v, x509.DNSName)} == {"mybox", "localhost"}
+
+
+def test_private_key_is_owner_only_and_replaced_not_appended(tmp_path):
+    cert, key, _ = tls.ensure_certificate(tmp_path, NAMES)
+    first = key.read_bytes()
+    assert first.startswith(b"-----BEGIN PRIVATE KEY-----") and first.count(b"BEGIN") == 1
+    if os.name != "nt":                                     # Windows reports no POSIX modes
+        assert stat.S_IMODE(key.stat().st_mode) == 0o600
+        assert stat.S_IMODE(tmp_path.stat().st_mode) & 0o077 == 0
+    tls.issue_certificate(tmp_path, NAMES)                  # a reissue replaces the old key file
+    second = key.read_bytes()
+    assert second != first and second.count(b"BEGIN") == 1
 
 
 def test_certificate_is_reissued_when_the_address_changes(tmp_path):
