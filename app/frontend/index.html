@@ -2,9 +2,19 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Baby Translator</title>
+  <meta name="description" content="Live cry detection, cry intensity and mood from the microphone, on your own server.">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f3ee">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1c1a18">
+  <meta name="color-scheme" content="light dark">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Baby Translator">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -92,6 +102,15 @@
     </section>
     <!-- end features: alerts -->
 
+    <section class="phone" id="phone">
+      <h2>Phone</h2>
+      <div class="fields">
+        <label class="check" for="keep_awake"><input id="keep_awake" type="checkbox"> Keep the screen on while listening</label>
+      </div>
+      <p class="hint" id="wake-status">Off. The phone locks its screen after its usual time; listening stops when it does.</p>
+      <p class="hint" id="token-line" hidden>This phone remembers the access token for this server. <button type="button" id="forget-token" class="link">Forget the access token</button></p>
+    </section>
+
     <section class="feedback" id="feedback" hidden>
       <h2 id="feedback-title">What did your baby want?</h2>
       <!-- features: which cry the question is about (features.js) -->
@@ -126,6 +145,7 @@
           <tr><th>Sound level</th><td id="level">—</td></tr>
           <tr><th>Pitch</th><td id="pitch">—</td></tr>
           <tr><th>Best-guess scores</th><td id="dist">—</td></tr>
+          <tr><th>Sending</th><td id="rate">—</td></tr>
         </tbody>
       </table>
     </section>

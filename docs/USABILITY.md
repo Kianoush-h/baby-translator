@@ -142,3 +142,21 @@ alert status sentences, the confirmed-row green (#15803d on white 5.02:1,
 | --- | --- | --- | --- | --- |
 | 390 x 844, light and dark, idle and crying | none | none | none (four 24 px checkboxes inside 44 px label rows) | none |
 | 1280 x 800, light and dark, idle and crying | none | none | none | none |
+
+## Round 2, phone
+
+Phone section (Keep the screen on, Forget the access token) and the Sending
+line in Details, measured at 390 x 844 and 412 x 915, light and dark: no
+horizontal overflow, the checkbox row is a 44 px label, the link button is
+44 px tall, hints at 0.9 rem. New states, same rules as the table above:
+
+| State | Text on screen |
+| --- | --- |
+| Microphone busy | The microphone is busy or unavailable; another app may be using it. Close that app, then press Start again. |
+| Refused, with where to fix it | Microphone access was refused. Allow it in the browser's site settings (iPhone: Settings, Safari, Microphone; Android: the lock icon by the address, Permissions), then press Start again. |
+| Phone took the microphone | The phone took the microphone away (screen lock, a call or another app). Press Start to listen again. |
+| Audio paused | Audio paused by the phone (interrupted). Tap anywhere to resume. |
+| Wake lock off | Off. The phone locks its screen after its usual time; listening stops when it does. |
+| Wake lock on | On. The screen stays on while listening; it uses more battery, so keep the phone plugged in overnight. |
+| Wake lock refused or missing | On, but the phone refused it (low power mode?). The screen may still lock. / Not available in this browser… |
+| Token forgotten | Access token forgotten. Open the page again with the link that contains #token=… to connect. |

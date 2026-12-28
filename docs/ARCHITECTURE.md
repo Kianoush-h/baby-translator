@@ -4,7 +4,7 @@
 Browser (app/frontend)                      Server (app/backend)
 ┌───────────────────────────┐   1 s PCM    ┌──────────────────────────────┐
 │ microphone → AudioWorklet │ ───────────▶ │ /ws  → Pipeline.analyse()    │
-│ 16 kHz, mono, float32     │              │   features  (loudness, pitch)│
+│ 16 kHz, mono, int16       │              │   features  (loudness, pitch)│
 │ cards, chart, details     │ ◀─────────── │   detector  (crying?)        │
 └───────────────────────────┘   JSON/s     │   reasons   (need)           │
                                            │   stress    (mood, 0..100)   │
@@ -16,18 +16,21 @@ Browser (app/frontend)                      Server (app/backend)
 | Component | File | Role |
 | --- | --- | --- |
 | Audio capture | `app/frontend/worklet.js` | Collects one second of microphone audio at a time |
-| Client | `app/frontend/app.js` | Resamples to 16 kHz, streams to `/ws`, renders results |
+| Client | `app/frontend/app.js` | Resamples to 16 kHz, streams int16 frames to `/ws` (2 s frames when quiet or hidden), renders results; phone handling in docs/PHONE.md |
 | Server | `app/backend/babytranslator/server.py` | FastAPI app, static files, WebSocket protocol |
+| TLS | `app/backend/babytranslator/tls.py` | Self-signed certificate for the LAN address (`run.py --https`), start URL, terminal QR code |
 | Features | `app/backend/babytranslator/features.py` | Loudness, pitch, periodicity, centroid, voiced ratio |
 | Pipeline | `app/backend/babytranslator/pipeline.py` | Detector, reason classifier and stress estimator behind small interfaces |
 | Episodes | `app/backend/babytranslator/episodes.py` | Assembles cry episodes from the per-second stream; per-process store, daily summary |
 | Features | `app/frontend/features.js` | Today list, context moments, alerts, export, episode-tied confirmations; listens to `bt:message` |
+| Installable app | `app/frontend/manifest.webmanifest`, `sw.js`, `icons/` | Home-screen install; the worker caches the app shell only, network-first, never `/api`, `/ws` or audio. `scripts/make_icons.py` renders the icons from `favicon.svg` |
 
 ## Protocol
 
 | Direction | Frame | Content |
 | --- | --- | --- |
-| client → server | binary | little-endian float32 PCM, mono, 16 kHz, about one second, at most 10 s |
+| client → server | binary | little-endian PCM, mono, 16 kHz, one second (two when the page is quiet or in the background), at most 10 s; float32 by default, int16 after `format int16` (what the browser client sends) |
+| client → server | text `format int16` or `format float32` | sample format of the binary frames that follow; anything else is `bad_format` |
 | client → server | text `reset` | clears the 30 s history for the connection |
 | client → server | text `context <json>` | the parent's context (`context.py` fields, see docs/CONTEXT.md) |
 | client → server | text `feedback <reason> [episode_id]` | what the baby wanted; with an episode id the record carries that cry's context, distribution and clip |
@@ -42,6 +45,7 @@ Browser (app/frontend)                      Server (app/backend)
 | --- | --- |
 | `GET /api/health` | Version, sample rate, detector class and readiness, learning status (`confirmations`, `needed`, `personal`, `population`, `method`, `expected` with `accuracy`, `low`, `high`, `chance`, `at`) |
 | `GET /api/access` | 200 when the calling page may connect (same origin and, if set, the token); see docs/PRIVACY.md |
+| `GET /baby-translator.crt` | The server's own TLS certificate when started with `--https` (public, inline, `application/x-x509-ca-cert`); 404 otherwise |
 | `GET /api/episodes` | Today's cry episodes for this server process, newest first, with the daily summary |
 | `GET /api/episodes.csv` | Download: today's episodes and confirmations as one CSV (`kind` column: `episode` or `confirmation`) |
 | `GET /api/feedback` | Count and size of the stored confirmations |

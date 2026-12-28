@@ -156,6 +156,12 @@ a.button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .alerts h2 { margin: 0 0 10px; font-size: 1rem; }
 /* end features: alerts */
 
+/* phone: wake lock and token */
+.phone { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-bottom: 16px; }
+.phone h2 { margin: 0 0 10px; font-size: 1rem; }
+button.link { display: inline; min-height: 44px; padding: 10px 0; border: 0; background: none; color: var(--accent); text-decoration: underline; font-size: inherit; }
+/* end phone */
+
 /* features: confirmation panel */
 .feedback .episode { color: var(--ink); font-weight: 600; }
 /* end features: confirmation panel */

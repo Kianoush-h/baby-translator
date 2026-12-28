@@ -46,8 +46,9 @@ uv pip install --python .venv/Scripts/python.exe -r requirements.lock -e .
 ```
 
 On macOS or Linux the interpreter is `.venv/bin/python`. `requirements.lock`
-pins every dependency including torch (CPU), transformers and scikit-learn;
-`uv pip compile pyproject.toml --extra dev --extra models -o requirements.lock`
+pins every dependency including torch (CPU), transformers, scikit-learn and
+the `phone` extra (cryptography, qrcode);
+`uv pip compile pyproject.toml --extra dev --extra models --extra phone -o requirements.lock`
 regenerates it.
 
 Press "Start listening", allow the microphone, and the four cards update once a
@@ -56,11 +57,61 @@ start with `BT_DETECTOR=clap`, which downloads the CLAP weights (about 600 MB)
 to the Hugging Face cache on first use. `/api/health` and `run.py --check` say
 whether the detector is ready and, if not, why.
 
-To reach the server from a phone on the same network, set a token and bind to
-the network: `BT_TOKEN=<long random string> .venv/Scripts/python.exe run.py --host 0.0.0.0`,
-then open `http://<this machine>:8000/#token=<the string>` on the phone. Without
-a token the server refuses to listen outside loopback. See
-[docs/PRIVACY.md](docs/PRIVACY.md) for what is stored and how to delete it.
+## On a phone
+
+Phone browsers give a page the microphone only over https (or on localhost), so
+the server has to speak TLS. `--https` issues a self-signed certificate for this
+machine's network address on first use (kept in `data/tls`, reissued when the
+address changes) and listens on every interface; the token is still required.
+
+```bash
+cd app/backend
+BT_TOKEN=<long random string> .venv/Scripts/python.exe run.py --https
+```
+
+The terminal prints the URL to open, `https://<this machine>:8000/#token=<the string>`,
+the same URL as a QR code to scan with the phone's camera, and the address of
+the certificate. The page reads the token from the fragment and drops it from
+the address bar. Without a token the server refuses to listen outside loopback;
+without `--https` the phone can load the page but not the microphone. Plain
+`--host 0.0.0.0` without TLS still works for a laptop on the network. The
+`cryptography` and `qrcode` packages (the `phone` extra, in `requirements.lock`)
+are needed for `--https`. Step-by-step first run: [docs/PHONE-TEST.md](docs/PHONE-TEST.md).
+
+### Trusting the certificate
+
+The certificate is self-signed, so the phone has to be told once to trust it.
+Do this on the same Wi-Fi as the server; the certificate address is printed at
+start (`https://<this machine>:8000/baby-translator.crt`). The QR code reads
+inverted (light modules on a dark terminal); if the camera does not pick it up,
+type the URL.
+
+| Step | iPhone (iOS 17, 18) | Android (13, 14, stock Settings; Samsung names in brackets) |
+| --- | --- | --- |
+| 1. Get the file | Safari: open the certificate address. Tap Allow on "This website is trying to download a configuration profile", then Close | Chrome: open the certificate address; Chrome saves `baby-translator.crt` in Downloads (allow the download if asked) |
+| 2. Install | Settings, then Profile Downloaded at the top (or General, VPN & Device Management), Baby Translator (home server), Install, passcode, Install, Install, Done | Settings, Security & privacy, More security settings [Other security settings], Encryption & credentials, Install a certificate [Install from device storage], CA certificate, Install anyway, unlock, pick `baby-translator.crt` from Downloads |
+| 3. Trust | Settings, General, About, Certificate Trust Settings, switch on Baby Translator (home server) under "Enable full trust for root certificates", Continue | Nothing more. Android shows a standing notice "Network may be monitored" for any user certificate; it refers to this one |
+| 4. Open | Scan the QR code with the Camera app, or type the URL with `#token=…`. The address bar shows the lock, no warning | Scan the QR code with the camera or Google Lens, or type the URL. Chrome trusts user certificates, so the lock shows |
+| Without step 2 to 3 | Safari offers "Show Details, visit this website": the page loads, but the live connection (wss) may be refused by iOS; install the certificate if the page says it cannot reach the server | Chrome's warning page, Advanced, Proceed to the address (unsafe): the page and the live connection work; the address bar says Not secure |
+| Address changed | The terminal says "new: the phone must trust it again"; remove the old profile (Settings, General, VPN & Device Management) and repeat | Remove the old one under Encryption & credentials, Trusted credentials, User, and repeat |
+
+### Adding it to the home screen
+
+Once the page opens without a warning, it can be installed; the installed app
+opens full screen and remembers the token.
+
+| Phone | Steps |
+| --- | --- |
+| iPhone | Safari, Share button, Add to Home Screen, Add. Must be Safari; other iOS browsers cannot install |
+| Android | Chrome, the three-dot menu, Add to Home screen (or Install app), Install |
+
+The service worker keeps only the page, scripts, styles and icons, so the app
+opens even when the server is down and says so; results, the live stream and
+audio are never cached.
+
+What the phone receives is the certificate only (`/baby-translator.crt`, public);
+the private key stays in `data/tls` on the server machine. See
+[docs/PRIVACY.md](docs/PRIVACY.md) for what else is stored and how to delete it.
 
 ## Settings
 
@@ -73,6 +124,7 @@ Environment variables read by the server:
 | `HF_HOME` | Hugging Face default | Folder holding the cached `laion/clap-htsat-unfused` weights |
 | `BT_TOKEN` | unset | Access token required on the WebSocket and the data endpoints; needed for a non-loopback `--host` |
 | `BT_ALLOWED_HOSTS` | unset | Extra host names the server may be reached as (comma separated) |
+| `BT_TLS_CERT` | set by `run.py --https` | Path of the certificate served at `/baby-translator.crt`; not meant to be set by hand |
 
 `scripts/ws_latency.py` streams real cry windows to a running server and prints
 the end-to-end latency per window and how many windows were skipped;
