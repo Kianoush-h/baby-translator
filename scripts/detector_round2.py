@@ -124,8 +124,8 @@ def embed_rows(det: ClapDetector, rows: list[dict], out: Path, name: str, limit:
     part = cache.with_suffix(".part.npz")
     xs, levels, masses = [], [], []
     if part.exists():
-        d = np.load(part, allow_pickle=False)
-        xs, levels, masses = list(d["x"]), list(d["level"]), list(d["mass"])
+        with np.load(part, allow_pickle=False) as d:
+            xs, levels, masses = list(d["x"]), list(d["level"]), list(d["mass"])
         print(f"{name}: resuming at {len(xs)}/{len(rows)}", flush=True)
     for i in range(len(xs), len(rows)):
         r = rows[i]
