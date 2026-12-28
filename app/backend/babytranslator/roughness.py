@@ -107,3 +107,30 @@ def index(values: dict[str, float], scale: dict[str, tuple[float, float]] = SCAL
             z = 1.0 - z
         parts.append(min(1.0, max(0.0, z)))
     return float(np.mean(parts))
+
+
+def am_roughness(x: np.ndarray, sr: int, lo: float = 30.0, hi: float = 150.0,
+                 env_sr: int = 1000) -> float:
+    """Share of amplitude-modulation power between `lo` and `hi` Hz.
+
+    Subharmonics, sidebands and chaotic phonation show up as fast amplitude
+    modulation of the cry envelope; the modulation-spectrum roughness of the
+    soundgen package (the corpus descriptor `roughness_median_S`) measures the
+    same thing. Envelope by rectification and decimation to `env_sr`, power
+    spectrum of the mean-removed envelope, ratio of the band to 1 Hz..env_sr/2.
+    """
+    from scipy.signal import resample_poly
+
+    x = np.asarray(x, dtype=np.float32)
+    if len(x) < sr // 10:
+        return 0.0
+    env = np.abs(x)
+    step = max(1, sr // env_sr)
+    env = resample_poly(env, 1, step)
+    env = env - env.mean()
+    if np.max(np.abs(env)) < EPS:
+        return 0.0
+    spec = np.abs(np.fft.rfft(env * np.hanning(len(env)))) ** 2
+    freqs = np.fft.rfftfreq(len(env), step / sr)
+    total = spec[freqs >= 1.0].sum() + EPS
+    return float(spec[(freqs >= lo) & (freqs <= hi)].sum() / total)
