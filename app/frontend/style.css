@@ -95,7 +95,7 @@ body {
 .logo { width: 44px; height: 44px; flex: none; color: var(--primary-fill); }
 .top h1 { margin: 0; font-size: 1.5rem; line-height: 1.2; }
 .sub { margin: 2px 0 0; color: var(--fg-2); font-size: 1rem; }
-@media (max-width: 759px) { .sub { display: none; } }
+@media (max-width: 759px) { .sub { display: none; } .top h1 { font-size: 1.25rem; } .logo { width: 36px; height: 36px; } }
 
 .pill { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--fg); font-weight: 700; min-height: 36px; white-space: nowrap; }
 .pill .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--fg-2); flex: none; }

@@ -378,6 +378,10 @@
       listening = false;
       setCrying(null);
       if (levelNow) levelNow.textContent = "—";
+      // the verdict follows the empty ring, so "Yes" never stays on screen after listening ends
+      if (el("crying")) el("crying").textContent = "No";
+      if (el("cry-pct")) el("cry-pct").textContent = "0%";
+      if (el("cry-hint")) el("cry-hint").textContent = "Listening stopped";
     },
     today,
     refreshAgo,
