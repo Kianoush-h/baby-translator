@@ -98,3 +98,17 @@ rise, icon scale 1 to 1.12 to 1 over 200 ms; sheet in 320 ms `power3.out`,
 scrim 200 ms, out 220 ms `power2.in`; chart first draw 400 ms `easeOutQuart`,
 updates 250 ms; pulse 1.4 s; press 150 ms to 0.97 and back; tick 200 ms;
 rows 40 ms apart, 12 at most. All 0 under `prefers-reduced-motion`.
+
+## Measured on the page
+
+28 December 2026, Playwright against the merged skeleton, Baby and Settings
+tabs at 390 × 844 and 1280 × 800, light and dark, reduced motion on and off
+(16 runs). Every visible text node in each panel was checked against the
+first opaque background behind it: no pair under 4.5:1, nothing under 16 px,
+no target under 44 × 44 px, no horizontal overflow. Lowest measured text
+pair, light: the active tab on the sidebar tile, 4.68:1 (`#0E7490` on
+`#E8F1F6`); dark: the same, 7.28:1 (`#5CD3EA` on `#183641`). "Delete" in the
+confirm sheet: 6.47:1 light, 6.25:1 dark. `window.motion.reduced` is true
+under `prefers-reduced-motion`, the press tween is not created and the
+learning arc jumps to its value. Screenshots: `docs/screenshots/r3-baby-phone-dark.png`
+and `docs/screenshots/r3-settings-laptop-light.png`.
