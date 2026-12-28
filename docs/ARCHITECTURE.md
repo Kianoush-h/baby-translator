@@ -27,21 +27,28 @@ Browser (app/frontend)                      Server (app/backend)
 
 | Direction | Frame | Content |
 | --- | --- | --- |
-| client → server | binary | little-endian float32 PCM, mono, 16 kHz, about one second |
+| client → server | binary | little-endian float32 PCM, mono, 16 kHz, about one second, at most 10 s |
 | client → server | text `reset` | clears the 30 s history for the connection |
-| client → server | text `context <json>` | the parent's context (`context.py` fields) |
+| client → server | text `context <json>` | the parent's context (`context.py` fields, see docs/CONTEXT.md) |
 | client → server | text `feedback <reason> [episode_id]` | what the baby wanted; with an episode id the record carries that cry's context, distribution and clip |
-| server → client | JSON `feedback` | `saved` or `rejected`; when saved also `count`, `learning`, `episode_id`, `episodes`, `summary` |
-| server → client | JSON | `t`, `crying`, `cry_prob`, `need`, `need_conf`, `need_dist`, `mood`, `stress`, `level_db`, `f0_hz`, `context_known`, `learning`, `episode` (open cry: `id`, `seconds`, or null) |
+| server → client | JSON `feedback` | `saved`, `rejected` or `too_soon` (one confirmation per 5 s); when saved also `count`, `learning`, `episode_id`, `episodes`, `summary` |
+| server → client | JSON | `t`, `crying`, `cry_prob`, `need`, `need_conf`, `need_dist`, `mood`, `stress`, `level_db`, `f0_hz`, `context_known`, `learning`, `frame`, `dropped`, `episode` (open cry: `id`, `seconds`, or null) |
 | server → client | JSON `episodes` | Sent when a cry episode closes: `episodes` (today, newest first), `closed` (the episode), `summary` (`count`, `crying_minutes`, `avg_stress`) |
+| server → client | JSON `{"error", "message"}` | a frame was refused or the detector is unavailable; the connection stays open |
 
 ## HTTP endpoints
 
 | Method and path | Returns |
 | --- | --- |
-| `GET /api/health` | Version, sample rate, detector class, learning status |
+| `GET /api/health` | Version, sample rate, detector class and readiness, learning status |
+| `GET /api/access` | 200 when the calling page may connect (same origin and, if set, the token); see docs/PRIVACY.md |
 | `GET /api/episodes` | Today's cry episodes for this server process, newest first, with the daily summary |
 | `GET /api/episodes.csv` | Download: today's episodes and confirmations as one CSV (`kind` column: `episode` or `confirmation`) |
+| `GET /api/feedback` | Count and size of the stored confirmations |
+| `DELETE /api/feedback` | Removes every confirmation record and clip |
+
+The episode and feedback endpoints are guarded like the WebSocket: same
+origin, and `Authorization: Bearer` when `BT_TOKEN` is set.
 
 ## Cry episodes
 
@@ -57,6 +64,21 @@ Browser (app/frontend)                      Server (app/backend)
 | `confirmed` | The parent's answer for this episode, if given |
 
 An episode opens on the first crying window and closes after 10 s without crying (`episodes.py`); cries shorter than 2 s are dropped. The store lives in memory for the current process.
+
+## Keeping up
+
+Each connection has a reader and one worker task. The reader only parses frames
+and keeps the newest pending window; the worker analyses it in a thread
+(`asyncio.to_thread`) so the event loop stays responsive. If windows arrive
+faster than they are analysed, the stale ones are not scored: they are added to
+the rolling audio history (so `t` and the 5 s CLAP window stay continuous) and
+`dropped` in the answer counts them. At most 5 stale windows are kept. Skipped
+windows do not reach the episode tracker; the next analysed window does.
+
+The CLAP weights are loaded once at startup in a background thread and shared
+by all connections; each connection has its own rolling buffer. Inference is
+serialised behind a lock with `BT_THREADS` torch threads (default 2).
+`/api/health` reports `detector_ready` and `detector_error`.
 
 ## Swapping models
 

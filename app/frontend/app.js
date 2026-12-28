@@ -19,7 +19,7 @@ let feedbackCount = 0;
 let feedbackEpisode = null;   // set by features.js: the episode the answer is about
 
 let audioContext, stream, socket, workletNode;
-let firstResult = false, unreachable = false;
+let firstResult = false;
 const history = [];
 
 ui.start.addEventListener("click", start);
@@ -50,6 +50,27 @@ function sendFeedback(answer) {
   ui.feedbackStatus.textContent = "Saving…";
 }
 
+// Connection: the socket reconnects by itself with backoff while the microphone is on.
+// An access token (BT_TOKEN on the server) arrives once in the URL fragment, /#token=..., is kept in
+// memory only and is removed from the address bar so it never reaches history or server logs.
+const TOKEN = readToken();
+const WS_URL = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
+const AUTH_HEADERS = TOKEN ? { Authorization: `Bearer ${TOKEN}` } : {};
+
+function readToken() {
+  const m = /(?:^#|&)token=([^&]+)/.exec(location.hash);
+  if (!m) return null;
+  window.history.replaceState(null, "", location.pathname + location.search);   // `history` is the chart buffer here
+  return decodeURIComponent(m[1]);
+}
+
+function base64url(text) {
+  return btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+let reconnectTimer = null;
+let reconnectDelay = 1000;
+let everConnected = false;
+
 async function start() {
   ui.start.disabled = true;
   if (ui.explain) ui.explain.hidden = true;
@@ -62,7 +83,7 @@ async function start() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   } catch (err) {
-    setStatus("Microphone access was refused. Allow it in the browser's site settings, then press Start again.");
+    setStatus(err && err.name === "NotFoundError" ? "No microphone was found. Plug one in, then press Start again." : "Microphone access was refused. Allow it in the browser's site settings, then press Start again.");
     ui.start.disabled = false;
     return;
   }
@@ -72,44 +93,100 @@ async function start() {
   workletNode = new AudioWorkletNode(audioContext, "window-collector");
   source.connect(workletNode);
 
-  setStatus("Connecting to the analysis server…");
-  socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+  workletNode.port.onmessage = (event) => {
+    const samples = event.data;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    const resampled = audioContext.sampleRate === TARGET_RATE ? samples : resample(samples, audioContext.sampleRate, TARGET_RATE);
+    socket.send(resampled.buffer);
+  };
+  ui.stop.disabled = false;
+  if (await checkHealth()) connect();
+}
+
+// Returns false when the server refuses this page (no or wrong token, other origin): the
+// browser only sees a failed handshake for that, so it is asked over HTTP first.
+async function checkHealth() {
+  try {
+    const access = await fetch("/api/access", { headers: AUTH_HEADERS });
+    if (access.status === 401) {
+      stop(TOKEN ? "The access token is wrong. Open the page again with the link that contains #token=…" : "This server needs an access token. Open the page as http://<server>/#token=… with the token it was started with.");
+      return false;
+    }
+    if (access.status === 403) {
+      stop("The server does not allow this page's address. Open it from the server's own address.");
+      return false;
+    }
+    const h = await (await fetch("/api/health", { headers: AUTH_HEADERS })).json();
+    if (h.detector_error) setStatus(h.detector_error);
+    else if (h.detector_ready === false) setStatus("Connected. The cry model is still loading, first results in a moment…");
+  } catch (err) {
+    setStatus("Could not reach the analysis server. Is it running? Retrying…");
+  }
+  return true;
+}
+
+function connect() {
+  if (!stream) return;
+  setStatus(everConnected ? "Reconnecting…" : "Connecting to the analysis server…");
+  socket = new WebSocket(WS_URL, TOKEN ? ["bt", "bt-token." + base64url(TOKEN)] : ["bt"]);
   socket.binaryType = "arraybuffer";
   firstResult = false;
-  socket.onopen = () => { setStatus("Connected. Loading the model, the first result takes a moment…"); sendContext(); };
+  socket.onopen = () => {
+    reconnectDelay = 1000;
+    everConnected = true;
+    setStatus("Connected. Loading the model, the first result takes a moment…");
+    sendContext();
+  };
   socket.onmessage = (event) => {
     const data = JSON.parse(event.data);
     document.dispatchEvent(new CustomEvent("bt:message", { detail: data }));   // features.js listens
-    if (data.episodes) return;                                                  // rendered by features.js
+    if (data.episodes && !data.feedback) return;                                // rendered by features.js
+    if (data.error) {
+      setStatus(data.message || data.error);
+      return;
+    }
     if (data.feedback) {
       feedbackCount = data.count || feedbackCount;
       if (data.learning) ui.learning.textContent = learningText(data.learning);
-      ui.feedbackStatus.textContent = data.feedback === "saved" ? `Saved. ${feedbackCount} confirmation${feedbackCount === 1 ? "" : "s"} so far.` : "Not saved.";
+      ui.feedbackStatus.textContent = data.feedback === "saved" ? `Saved. ${feedbackCount} confirmation${feedbackCount === 1 ? "" : "s"} so far.`
+        : data.feedback === "too_soon" ? "One confirmation every few seconds, please." : "Not saved.";
       return;
     }
     if (!firstResult) { firstResult = true; setStatus("Listening. Keep the phone within a few metres of your baby."); }
     render(data);
   };
-  socket.onclose = () => { if (stream) stop(unreachable ? "Cannot reach the analysis server. Check that it is running, then press Start again." : "Connection lost. Press Start to listen again."); };
-  socket.onerror = () => { unreachable = true; };
-
-  workletNode.port.onmessage = (event) => {
-    const samples = event.data;
-    if (socket.readyState !== WebSocket.OPEN) return;
-    const resampled = audioContext.sampleRate === TARGET_RATE ? samples : resample(samples, audioContext.sampleRate, TARGET_RATE);
-    socket.send(resampled.buffer);
+  socket.onclose = (event) => {
+    socket = null;
+    if (!stream) return;
+    if (event.code === 1008) {
+      stop(`The server refused this connection (${event.reason || "not allowed"}). Open the page from the server's own address${TOKEN ? "" : ", with #token=… if one is set"}.`);
+      return;
+    }
+    scheduleReconnect();
   };
-  ui.stop.disabled = false;
+  socket.onerror = () => { /* onclose follows and schedules the retry */ };
+}
+
+function scheduleReconnect() {
+  const seconds = Math.round(reconnectDelay / 1000);
+  setStatus(everConnected ? `Connection lost. Reconnecting in ${seconds} s…` : `Cannot reach the analysis server. Check that it is running; retrying in ${seconds} s…`);
+  reconnectTimer = setTimeout(() => { reconnectTimer = null; if (stream) connect(); }, reconnectDelay);
+  reconnectDelay = Math.min(reconnectDelay * 2, 30000);
 }
 
 function stop(message = "Microphone off. Press Start to begin.") {
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  reconnectTimer = null;
+  reconnectDelay = 1000;
+  everConnected = false;
+  firstResult = false;
   if (socket) socket.onclose = null;
-  unreachable = false;
   if (workletNode) workletNode.disconnect();
   if (stream) stream.getTracks().forEach((t) => t.stop());
   if (audioContext) audioContext.close();
-  if (socket) socket.close();
+  const s = socket;
   stream = audioContext = socket = workletNode = null;
+  if (s) s.close();
   ui.stop.disabled = true;
   ui.start.disabled = false;
   setStatus(message);

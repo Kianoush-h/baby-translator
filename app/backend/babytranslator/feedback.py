@@ -9,6 +9,7 @@ Audio is written only when the parent answers; nothing is stored otherwise.
 from __future__ import annotations
 
 import json
+import re
 import time
 from pathlib import Path
 
@@ -18,27 +19,46 @@ import soundfile as sf
 from .context import REASONS, Context
 
 
+ANSWERS = frozenset(REASONS) | {"unknown"}
+SAFE_NAME = re.compile(r"^[a-z]+$")
+SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")   # episode ids like e12
+MAX_CLIP_S = 10.0            # longest audio kept with one confirmation
+MAX_EMBEDDING = 2048         # longest embedding stored
+MAX_DIST_KEYS = 16
+
+
 class FeedbackStore:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, max_clip_s: float = MAX_CLIP_S):
         self.root = Path(root)
+        self.max_clip_s = max_clip_s
 
     def save(self, answer: str, context: Context, model_dist: dict[str, float],
              audio: np.ndarray | None, sr: int, embedding: np.ndarray | None = None,
              episode_id: str | None = None) -> dict:
-        if answer not in REASONS and answer != "unknown":
-            raise ValueError(f"unknown answer {answer!r}")
+        if not isinstance(answer, str) or answer not in ANSWERS or not SAFE_NAME.match(answer):
+            raise ValueError("unknown answer")
+        if embedding is not None and len(embedding) > MAX_EMBEDDING:
+            raise ValueError("embedding too long")
+        if episode_id is not None and not SAFE_ID.match(episode_id):
+            raise ValueError("bad episode id")
+        dist = {str(k)[:32]: round(float(v), 4) for k, v in list((model_dist or {}).items())[:MAX_DIST_KEYS]}
         self.root.mkdir(parents=True, exist_ok=True)
         stamp = time.strftime("%Y%m%d-%H%M%S")
         record = {
             "time": stamp, "answer": answer, "context": context.to_dict(),
-            "model_dist": model_dist, "audio": None,
+            "model_dist": dist, "audio": None,
             "context_features": [float(v) for v in context.features()],
             "embedding": [float(v) for v in embedding] if embedding is not None else None,
             "episode_id": episode_id,
         }
         if audio is not None and audio.size:
+            clip = np.asarray(audio, dtype=np.float32)[-int(self.max_clip_s * sr):]
             wav = self.root / f"{stamp}-{answer}.wav"
-            sf.write(wav, np.asarray(audio, dtype=np.float32), sr)
+            n = 1
+            while wav.exists():                       # two confirmations in the same second
+                n += 1
+                wav = self.root / f"{stamp}-{answer}-{n}.wav"
+            sf.write(wav, np.clip(np.nan_to_num(clip), -1.0, 1.0), sr)
             record["audio"] = wav.name
         with open(self.root / f"{stamp[:8]}.jsonl", "a", encoding="utf-8") as fh:
             fh.write(json.dumps(record) + "\n")
@@ -52,6 +72,22 @@ class FeedbackStore:
             return []
         with open(path, encoding="utf-8") as fh:
             return [json.loads(line) for line in fh if line.strip()]
+
+    def delete_all(self) -> dict:
+        """Remove every confirmation record and clip. Returns what was removed."""
+        removed = {"records": 0, "clips": 0}
+        if not self.root.exists():
+            return removed
+        for path in self.root.glob("*.jsonl"):
+            removed["records"] += sum(1 for line in open(path, encoding="utf-8") if line.strip())
+            path.unlink()
+        for path in self.root.glob("*.wav"):
+            path.unlink()
+            removed["clips"] += 1
+        return removed
+
+    def size_bytes(self) -> int:
+        return sum(p.stat().st_size for p in self.root.glob("*") if p.is_file()) if self.root.exists() else 0
 
     def count(self) -> int:
         return sum(1 for f in self.root.glob("*.jsonl") for _ in open(f, encoding="utf-8")) \

@@ -56,7 +56,7 @@
 
   async function loadToday() {
     try {
-      const res = await fetch("api/episodes");
+      const res = await fetch("api/episodes", { headers: typeof AUTH_HEADERS !== "undefined" ? AUTH_HEADERS : {} });
       if (!res.ok) return;
       const body = await res.json();
       lastSummary = body.summary;
@@ -308,5 +308,22 @@
       clearTimeout(panelTimer);
       panelTimer = setTimeout(hidePanel, 1500);     // leaves time to read "Saved"
     }
+  });
+})();
+
+// With an access token (app.js AUTH_HEADERS) the CSV link cannot send the header itself:
+// fetch the file with it and save the result under the server's file name.
+(() => {
+  const link = document.getElementById("export");
+  if (!link || typeof AUTH_HEADERS === "undefined" || !AUTH_HEADERS.Authorization) return;
+  link.addEventListener("click", async (event) => {
+    event.preventDefault();
+    const res = await fetch(link.getAttribute("href"), { headers: AUTH_HEADERS });
+    if (!res.ok) return;
+    const name = (/filename="([^"]+)"/.exec(res.headers.get("content-disposition") || "") || [])[1] || "episodes.csv";
+    const url = URL.createObjectURL(await res.blob());
+    const a = Object.assign(document.createElement("a"), { href: url, download: name });
+    a.click();
+    URL.revokeObjectURL(url);
   });
 })();

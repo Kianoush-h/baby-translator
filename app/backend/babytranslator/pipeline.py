@@ -32,6 +32,8 @@ class Analysis:
     f0_hz: float
     context_known: list[str] = field(default_factory=list)
     learning: dict = field(default_factory=dict)
+    frame: int = 0        # 1-based count of windows received on the connection
+    dropped: int = 0      # windows skipped so far because the server was behind
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -47,9 +49,14 @@ class ReasonClassifier(Protocol):
 
 
 class HeuristicDetector:
-    """Loudness, harmonicity and pitch range. Replaced by a trained model later."""
+    """Loudness, harmonicity and pitch range. Replaced by a trained model later.
 
-    def __init__(self, min_db: float = -38.0, f_lo: float = 250.0, f_hi: float = 750.0):
+    The loudness gate sits at -50 dBFS: a cry across the room arrives at -35 to
+    -45 dBFS, and the pitch and harmonicity gates, not loudness, keep speech,
+    television and noise out (docs/ROBUSTNESS.md).
+    """
+
+    def __init__(self, min_db: float = -50.0, f_lo: float = 250.0, f_hi: float = 750.0):
         self.min_db = min_db
         self.f_lo = f_lo
         self.f_hi = f_hi
@@ -149,7 +156,17 @@ class Pipeline:
         """The last few seconds heard, for a confirmation record."""
         return np.concatenate(list(self._recent)) if self._recent else np.zeros(0, dtype=np.float32)
 
-    def analyse(self, audio: np.ndarray) -> Analysis:
+    def absorb(self, audio: np.ndarray) -> None:
+        """Account for a window that was heard but not scored (the server was behind)."""
+        audio = np.asarray(audio, dtype=np.float32)
+        self._t += len(audio) / self.sr
+        self._recent.append(audio)
+        if hasattr(self.detector, "absorb"):
+            self.detector.absorb(audio, self.sr)
+
+    def analyse(self, audio: np.ndarray, skipped: list[np.ndarray] | None = None) -> Analysis:
+        for old in skipped or ():
+            self.absorb(old)
         audio = np.asarray(audio, dtype=np.float32)
         self._t += len(audio) / self.sr
         self._recent.append(audio)
