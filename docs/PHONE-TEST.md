@@ -57,6 +57,8 @@ Put the phone about 1 m from the sound source. Each check lasts 60 s.
 | B. Vacuum cleaner | Run it in the same room | Crying stays No ("Sound, but not a cry"); note the highest cry percentage seen |
 | C. Speech | Two people talking normally near the phone, some laughter | Crying stays No; note the highest percentage |
 
+| D. Speakers | Settings, Test sounds, "Try it without a baby", then Play on Baby cry 1 (the phone's own speaker; nothing is sent to the app) | The line "Playing Baby cry 1 through the speakers, 3 s" with the bar filling, the cry audible from the phone, then "Played Baby cry 1, 3 s"; with listening on, Crying goes to Yes. A red line "The browser blocked the sound" means the browser refused autoplay: tap Play again and note it. This is the one check that cannot run in emulation, so it is yours |
+
 Then, with check A still available:
 
 | Check | Expect |
@@ -82,6 +84,7 @@ after.
 | A. Cry: seconds to Yes, highest %, seconds back to No, panel appeared | |
 | B. Vacuum: highest % | |
 | C. Speech: highest % | |
+| D. Speakers: played / blocked, the text seen | |
 | Screen off: what happened | |
 | Background: what happened | |
 | Battery before and after 30 min | |

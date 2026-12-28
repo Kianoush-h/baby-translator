@@ -454,6 +454,12 @@
             <div class="progress" role="progressbar" aria-labelledby="sample-status" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="sample-progress"><span class="progress-fill"></span></div>
             <button type="button" class="secondary" id="sample-stop"><svg class="icon" aria-hidden="true"><use href="#i-stop"/></svg>Stop the sample</button>
           </div>
+          <!-- Speaker playback: what is playing and for how long, or why it did not play (samples.js) -->
+          <div class="sample-run" id="sample-play" hidden>
+            <p class="hint" id="sample-play-status"></p>
+            <div class="progress" role="progressbar" aria-labelledby="sample-play-status" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="sample-play-progress"><span class="progress-fill"></span></div>
+          </div>
+          <p class="hint sample-error" id="sample-play-error" role="alert" hidden></p>
           <ul class="sample-list" id="sample-list"></ul>
           <p class="hint" id="sample-note">Loading the samples…</p>
         </section>

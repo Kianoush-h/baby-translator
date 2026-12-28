@@ -35,6 +35,12 @@
 
   let run = null;                   // the sample being sent: { timer, cancelled }
   let player = null;                // the Audio element playing through the speakers
+  const playBox = el("sample-play");
+  const playStatus = el("sample-play-status");
+  const playProgress = el("sample-play-progress");
+  const playFill = playProgress ? playProgress.querySelector(".progress-fill") : null;
+  const playError = el("sample-play-error");
+  let playTimer = null;
 
   async function load() {
     try {
@@ -82,21 +88,68 @@
     }));
   }
 
-  // Through the speakers: the microphone, if it is on, hears it like any sound in the room.
+  // Through the speakers: the microphone, if it is on, hears it like any sound in the room. The state
+  // is shown in words and a bar, since speaker output cannot be checked without a device
+  // (docs/PHONE-TEST.md): playing, played, or why it did not play (an autoplay block, no output).
   async function playAloud(sample, control) {
+    stopAloud();
+    const seconds = Number(sample.seconds) || 3;
+    let a = null;
     try {
-      if (player) { player.pause(); player = null; }
       const res = await fetch(sample.url, { headers });
       if (!res.ok) throw new Error(String(res.status));
       const url = URL.createObjectURL(await res.blob());
-      player = new Audio(url);
-      player.onended = () => { URL.revokeObjectURL(url); control.classList.remove("done"); };
+      a = new Audio(url);
+      player = a;
+      const secs = () => Math.round((isFinite(a.duration) && a.duration) || seconds);
+      showPlay(`Playing ${sample.label} through the speakers, ${secs()} s`, 0);
+      a.ontimeupdate = () => { if (player === a && a.duration) setPlay(Math.min(100, Math.round((a.currentTime / a.duration) * 100))); };
+      a.onended = () => {
+        URL.revokeObjectURL(url);
+        control.classList.remove("done");
+        if (player !== a) return;
+        player = null;
+        showPlay(`Played ${sample.label}, ${secs()} s. With listening on, the ring should have moved.`, 100);
+        playTimer = setTimeout(hidePlay, 3000);
+      };
+      a.onerror = () => { if (player === a) failPlay(control, "Could not play the sample. Check the sound output and try again."); };
       control.classList.add("done");
-      await player.play();
+      await a.play();
+      if (player === a) playStatus.textContent = `Playing ${sample.label} through the speakers, ${secs()} s`;
     } catch (err) {
-      note.textContent = "Could not play the sample. Check the sound output and try again.";
-      control.classList.remove("done");
+      const blocked = err && (err.name === "NotAllowedError" || err.name === "AbortError");
+      failPlay(control, blocked ? "The browser blocked the sound. Tap Play again; if it stays silent, check that the phone is not muted." : "Could not play the sample. Check the sound output and try again.");
     }
+  }
+
+  function stopAloud() {
+    if (player) { player.pause(); player = null; }
+    clearTimeout(playTimer);
+    hidePlay();
+  }
+  function showPlay(text, pct) {
+    if (!playBox) return;
+    if (playError) playError.hidden = true;
+    playBox.hidden = false;
+    playStatus.textContent = text;
+    setPlay(pct);
+  }
+  function setPlay(pct) {
+    if (!playProgress) return;
+    playProgress.setAttribute("aria-valuenow", String(pct));
+    fill(playFill, pct);
+  }
+  function hidePlay() {
+    if (!playBox) return;
+    playBox.hidden = true;
+    if (playFill) { if (G) G.killTweensOf(playFill); playFill.style.transform = "scaleX(0)"; }
+  }
+  function failPlay(control, text) {
+    control.classList.remove("done");
+    player = null;
+    hidePlay();
+    if (playError) { playError.textContent = text; playError.hidden = false; }
+    else note.textContent = text;
   }
 
   // Through the app: decode, resample to 16 kHz, loop, then one frame per second.
