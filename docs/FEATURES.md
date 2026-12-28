@@ -5,7 +5,7 @@
 | See whether the baby is crying, the mood and the stress level | Four cards | One analysis per second over the WebSocket |
 | See a need guess, with its confidence | Need card | Population model plus a personal model learnt from confirmations |
 | Follow the last 30 seconds | Chart | Cry probability and stress |
-| Review today's cries | Today list | Time, duration, need guess or confirmed need, stress peak, newest first |
+| Review today's cries | Today list | Time, duration, need guess or confirmed need, stress peak, newest first. Duration runs from the first to the last second the Crying card said yes (a 10 s cry reads 10 to 12 s); the quiet gap that ends an episode is not counted |
 | Read a daily summary | Today line | Number of cries, total crying minutes, average peak stress |
 | Download the day | Download today as CSV | `GET /api/episodes.csv`: one row per episode and per confirmation, with the context columns |
 | Tell the app about the baby | About your baby | Age, last feed, awake time, diaper change, teething; input features of the reason model |

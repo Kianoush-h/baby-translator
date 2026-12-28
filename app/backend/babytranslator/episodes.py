@@ -168,9 +168,15 @@ class EpisodeTracker:
 
     def update(self, a: Analysis, context: Context, window_s: float = 1.0,
                audio: np.ndarray | None = None,
-               embedding: np.ndarray | None = None) -> Episode | None:
-        """Feed one analysed window; returns the episode if this window closed one."""
-        self._t += window_s
+               embedding: np.ndarray | None = None, skipped_s: float = 0.0) -> Episode | None:
+        """Feed one analysed window; returns the episode if this window closed one.
+
+        `window_s` is the scored window; `skipped_s` is audio heard before it
+        that was not scored (the server was behind). Skipped time moves the
+        clock but is never counted as crying at the edges of an episode, so a
+        backlog cannot stretch a cry.
+        """
+        self._t += skipped_s + window_s
         if a.crying:
             if self._open is None:
                 self._open = _Open(id=self.store.next_id(), start_wall=self.clock(),

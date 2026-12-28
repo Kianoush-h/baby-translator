@@ -141,3 +141,45 @@ def test_feedback_records_are_listed_per_day(tmp_path):
     store.save("hungry", Context(), {}, None, 16000)
     assert [r["answer"] for r in store.records()] == ["hungry"]
     assert store.records("19990101") == []
+
+
+def run_pipeline(frames, skipped=None):
+    """Frames through a real Pipeline and tracker; returns the closed episodes."""
+    from babytranslator.pipeline import Pipeline
+    from test_pipeline import SR
+    pipe, tracker, closed = Pipeline(sr=SR), EpisodeTracker(EpisodeStore()), []
+    for i, audio in enumerate(frames):
+        stale = (skipped or {}).get(i, [])
+        result = pipe.analyse(audio, stale)
+        ep = tracker.update(result, Context(), audio.size / SR, audio, None,
+                            skipped_s=sum(a.size for a in stale) / SR)
+        if ep is not None:
+            closed.append(ep)
+    ep = tracker.flush()
+    return closed + ([ep] if ep else [])
+
+
+def test_a_ten_second_cry_is_about_ten_seconds_long():
+    from test_pipeline import cry_like, silence
+    one_second = run_pipeline([cry_like()] * 10 + [silence()] * 15)
+    assert len(one_second) == 1 and 10 <= one_second[0].duration_s <= 13
+    five_second_frames = run_pipeline([cry_like(5.0)] * 2 + [silence(5.0)] * 4)
+    assert len(five_second_frames) == 1 and five_second_frames[0].duration_s == 10.0
+    assert five_second_frames[0].end > five_second_frames[0].start
+
+
+def test_skipped_time_moves_the_clock_but_never_stretches_the_cry():
+    from test_pipeline import cry_like, silence
+    # the server was behind: each scored window arrives with 4 unscored seconds before it
+    frames = [cry_like()] * 2 + [silence()] * 3
+    skipped = {0: [cry_like()] * 4, 1: [cry_like()] * 4, 2: [silence()] * 4, 3: [silence()] * 4, 4: [silence()] * 4}
+    episodes = run_pipeline(frames, skipped)
+    assert len(episodes) == 1
+    assert episodes[0].duration_s <= 10.0            # never more than the cry actually heard
+    assert episodes[0].duration_s >= 6.0             # the scored span from the first to the last crying window
+    tracker = EpisodeTracker(EpisodeStore(), gap_s=5, min_s=2)
+    assert tracker.update(window(True, 30), Context(), 1.0, skipped_s=4.0) is None
+    assert tracker.current() == {"id": "e1", "seconds": 1.0}
+    tracker.update(window(True, 30), Context(), 1.0)
+    ep = tracker.update(window(False), Context(), 1.0, skipped_s=4.0)   # skipped quiet counts toward the gap
+    assert ep is not None and ep.duration_s == 2.0                      # and never toward the cry

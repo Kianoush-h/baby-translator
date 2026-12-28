@@ -239,3 +239,13 @@ def test_each_connection_has_its_own_rolling_buffer(monkeypatch):
     assert a is not b and a.weights is b.weights is shared.weights
     a.absorb(np.ones(SAMPLE_RATE, dtype=np.float32), SAMPLE_RATE)
     assert len(b._buffer) == 0
+
+
+def test_ten_second_cry_over_the_socket_is_about_ten_seconds(monkeypatch):
+    store = fresh_episode_store(monkeypatch)
+    with client.websocket_connect("/ws") as ws:
+        stream(ws, [cry_like()] * 10)
+        messages = stream_until_closed(ws, [silence()] * 14)
+    closed = next(m["closed"] for m in messages if "closed" in m)
+    assert 10 <= closed["duration_s"] <= 13
+    assert store.summary()["crying_minutes"] == round(closed["duration_s"] / 60, 1)

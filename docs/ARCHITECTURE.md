@@ -63,7 +63,7 @@ origin, and `Authorization: Bearer` when `BT_TOKEN` is set.
 | `context`, `context_known` | What the parent had entered when the cry began |
 | `confirmed` | The parent's answer for this episode, if given |
 
-An episode opens on the first crying window and closes after 10 s without crying (`episodes.py`); cries shorter than 2 s are dropped. The store lives in memory for the current process.
+An episode opens on the first crying window and closes after 10 s without crying (`episodes.py`); cries shorter than 2 s are dropped. The end is the last window the detector called crying, so the closing gap is never part of the duration; the cry decision is averaged over the last 3 s of audio (seconds, not windows), which adds at most 2 s at the end with 1 s windows and nothing with longer frames. Audio skipped while the server was behind moves the clock and counts toward the gap but is never counted as crying. The store lives in memory for the current process.
 
 ## Keeping up
 

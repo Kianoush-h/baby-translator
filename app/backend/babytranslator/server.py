@@ -223,8 +223,9 @@ async def _worker(ws: WebSocket, session: Session) -> None:
             result.frame, result.dropped = frame, session.dropped
             if result.need_dist:
                 session.last_dist = result.need_dist
-            heard = (audio.size + sum(a.size for a in stale)) / SAMPLE_RATE
-            closed = tracker.update(result, pipeline.context, heard, audio, pipeline.last_embedding())
+            closed = tracker.update(result, pipeline.context, audio.size / SAMPLE_RATE, audio,
+                                    pipeline.last_embedding(),
+                                    skipped_s=sum(a.size for a in stale) / SAMPLE_RATE)
             await _send(ws, session, result.to_dict() | {"episode": tracker.current()})
             if closed is not None:
                 await _send(ws, session, episodes_message(closed))
