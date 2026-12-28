@@ -137,10 +137,15 @@
     const host = el(id);
     if (!host) return null;
     if (mounts[id]) return mounts[id];
-    host.classList.add("chart-card");
-    const box = document.createElement("div");
-    box.className = "chart-box";
-    box.style.height = `${HEIGHTS[id] || 180}px`;
+    // The skeleton's container is the chart box itself (class chart-box, fixed height); the caption
+    // and the legend go after it. A bare container gets a box of its own.
+    let box = host;
+    if (!host.classList.contains("chart-box")) {
+      box = document.createElement("div");
+      box.className = "chart-box";
+      box.style.height = `${HEIGHTS[id] || 180}px`;
+      host.append(box);
+    }
     const canvas = document.createElement("canvas");
     canvas.setAttribute("role", "img");
     const empty = document.createElement("p");
@@ -152,13 +157,13 @@
     caption.className = "hint chart-caption";
     caption.id = `${id}-caption`;
     canvas.setAttribute("aria-labelledby", caption.id);
-    host.append(box, caption);
+    box.insertAdjacentElement("afterend", caption);
     let legend = null;
     if (id === "chart-reasons") {
       legend = document.createElement("ul");
       legend.className = "chart-legend";
       legend.setAttribute("aria-label", "Reasons, confirmed and guessed");
-      host.append(legend);
+      caption.insertAdjacentElement("afterend", legend);
     }
     const m = { id, host, box, canvas, empty, caption, legend, chart: null };
     mounts[id] = m;
@@ -625,7 +630,7 @@
     if (!body) return;
     body.replaceChildren();
     body.dataset.episode = e.id;
-    if (back) {
+    if (back && !(window.nav && typeof window.nav.openSheet === "function")) {   // nav.js shows the sheet's own back arrow
       const b = node("button", "link ep-back", "\u2039 Back to the list");
       b.type = "button";
       b.addEventListener("click", back);
@@ -791,11 +796,14 @@
       new MutationObserver(() => list.querySelectorAll("li[data-id]").forEach((li) => { li.tabIndex = 0; li.setAttribute("role", "button"); })).observe(list, { childList: true });
     }
   }
-  const SCROLL_TO = { "stat-count": "chart-day", "stat-minutes": "chart-strip", "stat-avg": "chart-intensity" };
-  for (const [stat, target] of Object.entries(SCROLL_TO)) {
-    const tile = el(stat) && el(stat).closest(".stat");
-    if (!tile) continue;
-    tile.addEventListener("click", () => { const t = el(target); if (t) t.scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "start" }); });
+  // The stat tiles scroll to their chart: nav.js does it through data-scroll; without nav.js, here.
+  if (!(window.nav && typeof window.nav.openSheet === "function")) {
+    const SCROLL_TO = { "stat-count": "chart-day", "stat-minutes": "chart-strip", "stat-avg": "chart-intensity" };
+    for (const [stat, target] of Object.entries(SCROLL_TO)) {
+      const tile = el(stat) && el(stat).closest(".stat");
+      if (!tile) continue;
+      tile.addEventListener("click", () => { const t = el(target); if (t) t.scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "start" }); });
+    }
   }
 
   // ---- theme changes --------------------------------------------------------------------------------------
