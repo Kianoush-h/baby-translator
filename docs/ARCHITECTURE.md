@@ -40,12 +40,13 @@ Browser (app/frontend)                      Server (app/backend)
 
 | Method and path | Returns |
 | --- | --- |
-| `GET /api/health` | Version, sample rate, detector class and readiness, learning status |
+| `GET /api/health` | Version, sample rate, detector class and readiness, learning status (`confirmations`, `needed`, `personal`, `population`, `method`, `expected` with `accuracy`, `low`, `high`, `chance`, `at`) |
 | `GET /api/access` | 200 when the calling page may connect (same origin and, if set, the token); see docs/PRIVACY.md |
 | `GET /api/episodes` | Today's cry episodes for this server process, newest first, with the daily summary |
 | `GET /api/episodes.csv` | Download: today's episodes and confirmations as one CSV (`kind` column: `episode` or `confirmation`) |
 | `GET /api/feedback` | Count and size of the stored confirmations |
 | `DELETE /api/feedback` | Removes every confirmation record and clip |
+| `DELETE /api/feedback/last` | Undoes the newest confirmation (record, clip, the episode's answer), refits the model; 404 when there is none |
 
 The episode and feedback endpoints are guarded like the WebSocket: same
 origin, and `Authorization: Bearer` when `BT_TOKEN` is set.

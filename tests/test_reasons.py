@@ -19,7 +19,11 @@ def test_uniform_without_embedding_or_models(tmp_path):
     model = PersonalReasonModel(FeedbackStore(tmp_path), None, min_confirmations=5)
     dist = model.distribution(np.zeros(16000), 16000, Context().features())
     assert all(abs(v - 1 / len(REASONS)) < 1e-9 for v in dist.values())
-    assert model.status() == {"confirmations": 0, "needed": 5, "personal": False, "population": False}
+    status = model.status()
+    assert {k: status[k] for k in ("confirmations", "needed", "personal", "population")} == \
+        {"confirmations": 0, "needed": 5, "personal": False, "population": False}
+    assert status["method"] == "shrunk_centroid" and status["expected"]["at"] == 5
+    assert 0 < status["expected"]["low"] <= status["expected"]["accuracy"] <= status["expected"]["high"] < 1
 
 
 def test_learns_from_confirmations(tmp_path):
@@ -32,7 +36,8 @@ def test_learns_from_confirmations(tmp_path):
         store.save(reason, ctx, {}, None, 16000, fake_embedding(reason, rng))
     assert model.status()["personal"] is False
     model.refresh()
-    assert model.status() == {"confirmations": 8, "needed": 6, "personal": True, "population": False}
+    status = model.status()
+    assert (status["confirmations"], status["needed"], status["personal"], status["population"]) == (8, 6, True, False)
     dist = model.distribution(np.zeros(16000), 16000, ctx.features(), fake_embedding("hungry", rng))
     assert max(dist, key=dist.get) == "hungry"
     assert abs(sum(dist.values()) - 1) < 1e-9

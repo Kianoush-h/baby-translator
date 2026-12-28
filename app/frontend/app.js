@@ -268,10 +268,18 @@ function cryText(a) {
   return `Sound, but not a cry (${pct}%)`;
 }
 
+// The expectation comes from the server's learning dict (research/personal-model.md):
+// balanced accuracy measured on test babies, its band across babies and chance.
 function learningText(l) {
   if (!l || l.confirmations === undefined) return "";
-  if (l.personal) return `Learnt from your ${l.confirmations} confirmations`;
-  return `Still learning your baby: ${l.confirmations} of ${l.needed} confirmations`;
+  const e = l.expected;
+  const pct = (v) => `${Math.round(v * 100)} percent`;
+  if (l.personal) {
+    const expect = e ? ` Expect about ${pct(e.accuracy)} right (${pct(e.chance)} by chance; ${pct(e.low)} to ${pct(e.high)} across test babies).` : "";
+    return `Learnt from your ${l.confirmations} confirmations.${expect}`;
+  }
+  const after = e ? ` After ${l.needed}, expect about ${pct(e.accuracy)} right (${pct(e.chance)} by chance).` : "";
+  return `Learning your baby: ${l.confirmations} of ${l.needed} confirmations.${after}`;
 }
 
 function label(key) {
