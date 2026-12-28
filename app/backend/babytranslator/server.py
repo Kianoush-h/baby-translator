@@ -31,13 +31,15 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import mimetypes
+import os
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import numpy as np
 from fastapi import Depends, FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -309,9 +311,26 @@ async def _handle_text(ws: WebSocket, session: Session, text: str) -> None:
         await _send(ws, session, {"error": "unknown_frame", "message": "Unknown text frame"})
 
 
+@app.get("/baby-translator.crt")
+def certificate() -> Response:
+    """The server's own TLS certificate (run.py --https), for the phone to install once.
+
+    Public by design: a certificate holds no secret, and the phone needs it
+    before it can trust anything else from this server. Served inline with the
+    certificate media type, which is what makes iOS offer it as a profile;
+    Android saves it under the file name in the path. 404 without --https.
+    """
+    path = os.environ.get("BT_TLS_CERT", "")
+    if not path or not Path(path).is_file():
+        return PlainTextResponse("No certificate: the server is not running with --https.", status_code=404)
+    return Response(Path(path).read_bytes(), media_type="application/x-x509-ca-cert")
+
+
 @app.get("/")
 def index() -> FileResponse:
     return FileResponse(FRONTEND / "index.html")
 
 
+mimetypes.add_type("application/manifest+json", ".webmanifest")   # not registered on every OS
+mimetypes.add_type("text/javascript", ".js")                       # Windows may say text/plain
 app.mount("/", StaticFiles(directory=FRONTEND), name="frontend")

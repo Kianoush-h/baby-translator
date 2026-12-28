@@ -49,11 +49,19 @@ def allowed_hosts() -> set[str]:
 
 
 def own_addresses() -> set[str]:
+    found: set[str] = set()
     try:
         name, aliases, addresses = socket.gethostbyname_ex(socket.gethostname())
+        found = {name.lower(), *[a.lower() for a in aliases], *addresses}
     except OSError:
-        return set()
-    return {name.lower(), *[a.lower() for a in aliases], *addresses}
+        pass
+    try:
+        from .tls import lan_address     # the address the phone types; not always in the host-name lookup
+        if (lan := lan_address()) is not None:
+            found.add(lan)
+    except ImportError:
+        pass
+    return found
 
 
 def host_of(value: str | None) -> str | None:
@@ -148,4 +156,5 @@ def bind_allowed(host: str, token: str | None) -> str | None:
         return None
     return (f"Refusing to listen on {host} without BT_TOKEN. Anyone on the network could stream "
             "audio to this server or read the records. Set BT_TOKEN to a long random string and "
-            "open the page as http://<host>:<port>/#token=<the token>, or run on 127.0.0.1.")
+            "open the page as http(s)://<host>:<port>/#token=<the token>, or run on 127.0.0.1. "
+            "For a phone: BT_TOKEN=<token> python run.py --https")

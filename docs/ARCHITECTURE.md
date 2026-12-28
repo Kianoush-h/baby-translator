@@ -18,6 +18,7 @@ Browser (app/frontend)                      Server (app/backend)
 | Audio capture | `app/frontend/worklet.js` | Collects one second of microphone audio at a time |
 | Client | `app/frontend/app.js` | Resamples to 16 kHz, streams to `/ws`, renders results |
 | Server | `app/backend/babytranslator/server.py` | FastAPI app, static files, WebSocket protocol |
+| TLS | `app/backend/babytranslator/tls.py` | Self-signed certificate for the LAN address (`run.py --https`), start URL, terminal QR code |
 | Features | `app/backend/babytranslator/features.py` | Loudness, pitch, periodicity, centroid, voiced ratio |
 | Pipeline | `app/backend/babytranslator/pipeline.py` | Detector, reason classifier and stress estimator behind small interfaces |
 | Episodes | `app/backend/babytranslator/episodes.py` | Assembles cry episodes from the per-second stream; per-process store, daily summary |
@@ -42,6 +43,7 @@ Browser (app/frontend)                      Server (app/backend)
 | --- | --- |
 | `GET /api/health` | Version, sample rate, detector class and readiness, learning status |
 | `GET /api/access` | 200 when the calling page may connect (same origin and, if set, the token); see docs/PRIVACY.md |
+| `GET /baby-translator.crt` | The server's own TLS certificate when started with `--https` (public, inline, `application/x-x509-ca-cert`); 404 otherwise |
 | `GET /api/episodes` | Today's cry episodes for this server process, newest first, with the daily summary |
 | `GET /api/episodes.csv` | Download: today's episodes and confirmations as one CSV (`kind` column: `episode` or `confirmation`) |
 | `GET /api/feedback` | Count and size of the stored confirmations |
