@@ -11,16 +11,20 @@
   <main class="app">
     <header class="top">
       <h1>Baby Translator</h1>
-      <p class="sub">Hears whether your baby is crying and how stressed the cry sounds, keeps the last 30 seconds, and learns what your baby needs from what you confirm.</p>
+      <p class="sub">Live cry detection, stress and mood from the microphone.</p>
     </header>
+
+    <p class="explain" id="explain">It hears whether your baby is crying and how stressed the cry sounds; the reason is only a guess, and it gets better once you confirm a few cries. Nothing is recorded: the sound is analysed as it comes in and never stored, and this is not medical advice.</p>
 
     <section class="controls">
       <button id="start" class="primary">Start listening</button>
       <button id="stop" class="secondary" disabled>Stop</button>
-      <span id="status" class="status">Microphone off. Press Start to begin.</span>
+      <span id="status" class="status" role="status">Microphone off. Press Start to begin.</span>
     </section>
 
-    <section class="cards" aria-live="polite">
+    <p id="announce" class="visually-hidden" role="status" aria-live="polite"></p>
+
+    <section class="cards">
       <article class="card" id="card-cry">
         <h2>Crying</h2>
         <p class="value" id="crying">No</p>
@@ -49,19 +53,19 @@
       <h2>About your baby</h2>
       <p class="hint">Optional. The model uses these next to the sound; it learns how much they matter from confirmations.</p>
       <div class="fields">
-        <label>Age <input id="age_months" type="number" min="0" max="36" step="0.5" inputmode="decimal"> months</label>
-        <label>Last feed <input id="hours_since_feed" type="number" min="0" max="24" step="0.25" inputmode="decimal"> h ago</label>
-        <label>Awake for <input id="hours_awake" type="number" min="0" max="24" step="0.25" inputmode="decimal"> h</label>
-        <label>Diaper changed <input id="hours_since_diaper" type="number" min="0" max="24" step="0.25" inputmode="decimal"> h ago</label>
-        <label class="check"><input id="asleep" type="checkbox"> Asleep now</label>
-        <label class="check"><input id="teething_or_vaccine" type="checkbox"> Teething or vaccination today</label>
+        <label for="age_months">Age <input id="age_months" type="number" min="0" max="36" step="0.5" inputmode="decimal"> months</label>
+        <label for="hours_since_feed">Last feed <input id="hours_since_feed" type="number" min="0" max="24" step="0.25" inputmode="decimal"> h ago</label>
+        <label for="hours_awake">Awake for <input id="hours_awake" type="number" min="0" max="24" step="0.25" inputmode="decimal"> h</label>
+        <label for="hours_since_diaper">Diaper changed <input id="hours_since_diaper" type="number" min="0" max="24" step="0.25" inputmode="decimal"> h ago</label>
+        <label class="check" for="asleep"><input id="asleep" type="checkbox"> Asleep now</label>
+        <label class="check" for="teething_or_vaccine"><input id="teething_or_vaccine" type="checkbox"> Teething or vaccination today</label>
       </div>
     </section>
 
     <section class="feedback" id="feedback" hidden>
-      <h2>What did your baby want?</h2>
-      <p class="hint">One tap teaches the model. The last few seconds of the cry are saved with your answer.</p>
-      <div class="choices">
+      <h2 id="feedback-title">What did your baby want?</h2>
+      <p class="hint">One tap teaches the model. Only the last few seconds of the cry are saved with your answer.</p>
+      <div class="choices" role="group" aria-labelledby="feedback-title">
         <button data-answer="hungry">Hungry</button>
         <button data-answer="tired">Tired</button>
         <button data-answer="discomfort">Discomfort</button>

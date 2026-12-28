@@ -11,7 +11,9 @@ const ui = {
   level: el("level"), pitch: el("pitch"), dist: el("dist"),
   chart: el("chart"), contextKnown: el("context-known"),
   feedback: el("feedback"), feedbackStatus: el("feedback-status"), learning: el("learning"),
+  announce: el("announce"), explain: el("explain"),
 };
+let lastAnnounced = null;
 const CONTEXT_FIELDS = ["age_months", "hours_since_feed", "hours_awake", "hours_since_diaper"];
 let feedbackCount = 0;
 
@@ -49,6 +51,7 @@ function sendFeedback(answer) {
 
 async function start() {
   ui.start.disabled = true;
+  if (ui.explain) ui.explain.hidden = true;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     setStatus("The microphone only works on a secure page. Open the app over https, or on this computer as localhost.");
     ui.start.disabled = false;
@@ -124,6 +127,10 @@ function resample(samples, from, to) {
 function render(a) {
   ui.crying.textContent = a.crying ? "Yes" : "No";
   ui.cryHint.textContent = cryText(a);
+  if (a.crying !== lastAnnounced) {      // screen readers hear the Crying card only when it changes
+    lastAnnounced = a.crying;
+    ui.announce.textContent = a.crying ? `Crying. Mood ${label(a.mood)}, stress ${a.stress}.` : "Not crying now.";
+  }
   ui.cardCry.classList.toggle("active", a.crying);
   if (a.crying && a.need) {
     ui.need.textContent = label(a.need);
