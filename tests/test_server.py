@@ -45,7 +45,10 @@ def test_tiny_frames_are_ignored():
 def test_context_frame_is_echoed_and_feedback_is_stored(tmp_path, monkeypatch):
     from babytranslator import server
     from babytranslator.feedback import FeedbackStore
-    monkeypatch.setattr(server, "FEEDBACK", FeedbackStore(tmp_path))
+    from babytranslator.reasons import PersonalReasonModel
+    store = FeedbackStore(tmp_path)
+    monkeypatch.setattr(server, "FEEDBACK", store)
+    monkeypatch.setattr(server, "REASONS", PersonalReasonModel(store))
     with client.websocket_connect("/ws") as ws:
         ws.send_text('context {"hours_since_feed": 4, "age_months": 2}')
         for _ in range(4):
@@ -54,7 +57,9 @@ def test_context_frame_is_echoed_and_feedback_is_stored(tmp_path, monkeypatch):
         assert result["crying"] is True
         assert "4 h since the last feed" in result["context_known"]
         ws.send_text("feedback hungry")
-        assert ws.receive_json() == {"feedback": "saved", "count": 1}
+        reply = ws.receive_json()
+        assert reply["feedback"] == "saved" and reply["count"] == 1
+        assert reply["learning"]["confirmations"] == 1
         ws.send_text("feedback nonsense")
         assert ws.receive_json() == {"feedback": "rejected"}
     records = list(tmp_path.glob("*.jsonl"))

@@ -24,23 +24,26 @@ from . import __version__
 from .detectors import make_detector
 from .feedback import FeedbackStore
 from .pipeline import Pipeline
+from .reasons import PersonalReasonModel
 
 SAMPLE_RATE = 16000
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
-FEEDBACK = FeedbackStore(Path(__file__).resolve().parents[3] / "data" / "feedback")
+ROOT = Path(__file__).resolve().parents[3]
+FEEDBACK = FeedbackStore(ROOT / "data" / "feedback")
+REASONS = PersonalReasonModel(FEEDBACK, ROOT / "models" / "reason" / "reason_head.joblib")
 
 app = FastAPI(title="Baby Translator", version=__version__)
 DETECTOR = make_detector()          # shared across connections, loaded once
 
 
 def new_pipeline() -> Pipeline:
-    return Pipeline(detector=DETECTOR, sr=SAMPLE_RATE)
+    return Pipeline(detector=DETECTOR, reasons=REASONS, sr=SAMPLE_RATE)
 
 
 @app.get("/api/health")
 def health() -> dict:
     return {"ok": True, "version": __version__, "sample_rate": SAMPLE_RATE,
-            "detector": type(DETECTOR).__name__}
+            "detector": type(DETECTOR).__name__, "learning": REASONS.status()}
 
 
 @app.websocket("/ws")
@@ -64,8 +67,10 @@ async def analyse(ws: WebSocket) -> None:
                 elif text.startswith("feedback "):
                     try:
                         FEEDBACK.save(text[9:].strip(), pipeline.context, last_dist,
-                                      pipeline.recent_audio(), SAMPLE_RATE)
-                        await ws.send_json({"feedback": "saved", "count": FEEDBACK.count()})
+                                      pipeline.recent_audio(), SAMPLE_RATE, pipeline.last_embedding())
+                        REASONS.refresh()
+                        await ws.send_json({"feedback": "saved", "count": FEEDBACK.count(),
+                                            "learning": REASONS.status()})
                     except ValueError:
                         await ws.send_json({"feedback": "rejected"})
                 continue

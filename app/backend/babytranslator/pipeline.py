@@ -31,6 +31,7 @@ class Analysis:
     level_db: float
     f0_hz: float
     context_known: list[str] = field(default_factory=list)
+    learning: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -41,7 +42,8 @@ class Detector(Protocol):
 
 
 class ReasonClassifier(Protocol):
-    def distribution(self, audio: np.ndarray, sr: int, context: np.ndarray) -> dict[str, float]: ...
+    def distribution(self, audio: np.ndarray, sr: int, context: np.ndarray,
+                     embedding: np.ndarray | None = None) -> dict[str, float]: ...
 
 
 class HeuristicDetector:
@@ -63,7 +65,8 @@ class HeuristicDetector:
 class UnknownReason:
     """Placeholder until the reason model is wired in (issue #6)."""
 
-    def distribution(self, audio: np.ndarray, sr: int, context: np.ndarray) -> dict[str, float]:
+    def distribution(self, audio: np.ndarray, sr: int, context: np.ndarray,
+                     embedding: np.ndarray | None = None) -> dict[str, float]:
         return {r: 1.0 / len(REASONS) for r in REASONS}
 
 
@@ -139,6 +142,9 @@ class Pipeline:
     def set_context(self, data: dict) -> None:
         self.context = Context.from_dict(data)
 
+    def last_embedding(self) -> np.ndarray | None:
+        return getattr(self.detector, "last_embedding", None)
+
     def recent_audio(self) -> np.ndarray:
         """The last few seconds heard, for a confirmation record."""
         return np.concatenate(list(self._recent)) if self._recent else np.zeros(0, dtype=np.float32)
@@ -154,7 +160,8 @@ class Pipeline:
         crying = p_smooth >= self.cry_threshold
         stress, mood = self.stress.update(crying, feats, getattr(self.detector, "last_arousal", None))
         if crying:
-            dist = self.reasons.distribution(audio, self.sr, self.context.features())
+            dist = self.reasons.distribution(audio, self.sr, self.context.features(),
+                                             getattr(self.detector, "last_embedding", None))
             need = max(dist, key=dist.get)
             conf = dist[need]
             if conf < 0.3:
@@ -168,6 +175,7 @@ class Pipeline:
             mood=mood, stress=stress,
             level_db=round(feats.rms_db, 1), f0_hz=round(feats.f0_hz),
             context_known=self.context.known(),
+            learning=self.reasons.status() if hasattr(self.reasons, "status") else {},
         )
 
 

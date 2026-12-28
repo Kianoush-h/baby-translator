@@ -49,6 +49,7 @@ class ClapDetector:
         self._processor = None
         self._text_embeds = None
         self.last_arousal: float | None = None   # 0..1 from the fuss/cry/scream mix
+        self.last_embedding: np.ndarray | None = None   # CLAP audio embedding of the window
 
     def _load(self) -> None:
         import torch
@@ -84,6 +85,7 @@ class ClapDetector:
         inputs = self._processor(audio=window, sampling_rate=CLAP_SR, return_tensors="pt")
         with torch.no_grad():
             audio_embed = _tensor(self._model.get_audio_features(**inputs))
+        self.last_embedding = audio_embed.squeeze(0).numpy().copy()
         audio_embed = audio_embed / audio_embed.norm(dim=-1, keepdim=True)
         logits = (audio_embed @ self._text_embeds.T) * self._model.logit_scale_a.exp()
         probs = logits.softmax(dim=-1).squeeze(0)

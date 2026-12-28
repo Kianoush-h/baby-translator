@@ -10,7 +10,7 @@ const ui = {
   mood: el("mood"), stress: el("stress"), stressBar: el("stress-bar"),
   level: el("level"), pitch: el("pitch"), dist: el("dist"),
   chart: el("chart"), contextKnown: el("context-known"),
-  feedback: el("feedback"), feedbackStatus: el("feedback-status"),
+  feedback: el("feedback"), feedbackStatus: el("feedback-status"), learning: el("learning"),
 };
 const CONTEXT_FIELDS = ["age_months", "hours_since_feed", "hours_awake", "hours_since_diaper"];
 let feedbackCount = 0;
@@ -69,6 +69,7 @@ async function start() {
     const data = JSON.parse(event.data);
     if (data.feedback) {
       feedbackCount = data.count || feedbackCount;
+      if (data.learning) ui.learning.textContent = learningText(data.learning);
       ui.feedbackStatus.textContent = data.feedback === "saved" ? `Saved. ${feedbackCount} confirmation${feedbackCount === 1 ? "" : "s"} so far.` : "Not saved.";
       return;
     }
@@ -124,6 +125,7 @@ function render(a) {
     ui.needHint.textContent = "Shown while a cry is detected";
   }
   ui.contextKnown.textContent = (a.context_known || []).join(" · ");
+  ui.learning.textContent = learningText(a.learning);
   if (a.crying) ui.feedback.hidden = false;
   ui.mood.textContent = label(a.mood);
   ui.stress.textContent = a.stress;
@@ -156,6 +158,12 @@ function drawChart() {
   };
   line("cry", "#c2410c");
   line("stress", "#7c3aed");
+}
+
+function learningText(l) {
+  if (!l || l.confirmations === undefined) return "";
+  if (l.personal) return `Personal model active, ${l.confirmations} confirmations`;
+  return `Learning your baby: ${l.confirmations} of ${l.needed} confirmations`;
 }
 
 function label(key) {
