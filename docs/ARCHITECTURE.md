@@ -22,6 +22,8 @@ Browser (app/frontend)                      Server (app/backend)
 | Features | `app/backend/babytranslator/features.py` | Loudness, pitch, periodicity, centroid, voiced ratio |
 | Pipeline | `app/backend/babytranslator/pipeline.py` | Detector, reason classifier and stress estimator behind small interfaces |
 | Episodes | `app/backend/babytranslator/episodes.py` | Assembles cry episodes from the per-second stream; per-process store, daily summary |
+| Stats | `app/backend/babytranslator/stats.py` | Pure aggregates of the episode store and the confirmation records for `/api/today` and `/api/week`; hours from the local wall clock in each episode's stamp |
+| Charts | `app/frontend/charts.js`, `charts.css`, `vendor/chart.umd.js` | The five Today charts (Chart.js, vendored): day strip, cries by hour, reasons donut, intensity line, week; `window.charts` |
 | Features | `app/frontend/features.js` | Today list, context moments, alerts, export, episode-tied confirmations; listens to `bt:message` |
 | Installable app | `app/frontend/manifest.webmanifest`, `sw.js`, `icons/` | Home-screen install; the worker caches the app shell only, network-first, never `/api`, `/ws` or audio. `scripts/make_icons.py` renders the icons from `favicon.svg` |
 
@@ -48,6 +50,8 @@ Browser (app/frontend)                      Server (app/backend)
 | `GET /baby-translator.crt` | The server's own TLS certificate when started with `--https` (public, inline, `application/x-x509-ca-cert`); 404 otherwise |
 | `GET /api/episodes` | Today's cry episodes for this server process, newest first, with the daily summary |
 | `GET /api/episodes.csv` | Download: today's episodes and confirmations as one CSV (`kind` column: `episode` or `confirmation`) |
+| `GET /api/today` | The day for the charts (`stats.py`): `day`, `started` (process start), `now`, `summary` (`count`, `crying_minutes`, `avg_stress`), `hours` (24 of `hour`, `count`, `minutes`, `peak`, `mood`; a cry over two hours is split by seconds), `reasons` (`confirmed` and `guessed` counts per reason; an unanswered cry counts under its `need`, a null need nowhere), `episodes` (newest first, with `start_h` and `end_h` as decimal hours, a cry over midnight clipped to 24) |
+| `GET /api/week` | `started` and seven `days` ending today: `day`, `weekday`, `count`, `minutes`, `avg_stress`, `before_start` (true for days before this process began; their zeros mean "not watched") |
 | `GET /api/feedback` | Count and size of the stored confirmations |
 | `DELETE /api/feedback` | Removes every confirmation record and clip |
 | `DELETE /api/feedback/last` | Undoes the newest confirmation (record, clip, the episode's answer), refits the model; 404 when there is none |
