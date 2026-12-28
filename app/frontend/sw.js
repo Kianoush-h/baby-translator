@@ -3,7 +3,7 @@
 // request go straight to the server, and audio never passes through fetch at all (it travels on
 // the WebSocket). Shell files are fetched network-first so an updated server is seen at once;
 // the cache is the fallback when the server is unreachable.
-const CACHE = "bt-shell-v3";
+const CACHE = "bt-shell-v4";
 const SHELL = ["./", "index.html", "app.js", "dashboard.js", "features.js", "samples.js", "nav.js", "worklet.js",
   "style.css", "layout.css", "favicon.svg",
   "vendor/gsap.min.js", "vendor/chart.umd.js", "fonts/atkinson-400.ttf", "fonts/atkinson-700.ttf",

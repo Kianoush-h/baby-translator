@@ -132,14 +132,12 @@
                     <svg viewBox="0 0 120 104" aria-hidden="true">
                       <path class="arc-track" d="M26.06 93.94 A48 48 0 1 1 93.94 93.94"/>
                       <path class="arc-fill" id="stress-bar" d="M26.06 93.94 A48 48 0 1 1 93.94 93.94" pathLength="100"/>
-                      <text class="arc-end" x="22" y="106">0</text>
-                      <text class="arc-end" x="90" y="106">100</text>
                     </svg>
                     <div class="arc-centre">
                       <p class="value"><span id="stress">0</span><span class="unit">/100</span></p>
                     </div>
                   </div>
-                  <p class="hint" id="stress-hint">How rough and unsteady the cry sounds over 30 s. Not a measure of pain.</p>
+                  <p class="hint" id="stress-hint">How rough the cry sounds. Not a measure of pain.</p>
                 </article>
               </div>
 
@@ -399,7 +397,8 @@
             </section>
 
             <details class="details card flat">
-              <summary>Details</summary>
+              <summary><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><span class="grow">Details</span><svg class="icon chev" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+              <p class="hint">What the phone hears and sends, updated while listening.</p>
               <table>
                 <tbody>
                   <tr><th>Sound level</th><td id="level">—</td></tr>
@@ -482,7 +481,7 @@
       <div class="sheet-body">
         <p class="confirm-text" id="confirm-text"></p>
         <div class="confirm-actions">
-          <button type="button" class="secondary" id="confirm-cancel">Cancel</button>
+          <button type="button" class="secondary" id="confirm-cancel" autofocus>Cancel</button>
           <button type="button" class="primary" id="confirm-ok">Yes</button>
         </div>
       </div>

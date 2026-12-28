@@ -62,7 +62,7 @@ p { overflow-wrap: anywhere; }
 
 /* Mood pill: the word plus its shape (round calm, square fussy, diamond distressed), colour by mood.
    dashboard.js writes data-mood on #mood; the pill follows it whether the attribute is on the pill or inside it. */
-.pill.mood { background: var(--muted); border-color: transparent; }
+.pill.mood { background: var(--muted); border-color: transparent; padding: 6px 12px 6px 10px; min-height: 44px; justify-self: start; }
 .pill.mood .shape, .pill.mood .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--fg-2); flex: none; }
 .pill.mood[data-mood="calm"], .pill.mood:has([data-mood="calm"]) { color: var(--calm-text); }
 .pill.mood[data-mood="calm"] .shape, .pill.mood:has([data-mood="calm"]) .shape, .pill.mood[data-mood="calm"] .dot, .pill.mood:has([data-mood="calm"]) .dot { background: var(--calm); border-radius: 50%; }
@@ -70,7 +70,7 @@ p { overflow-wrap: anywhere; }
 .pill.mood[data-mood="fussy"] .shape, .pill.mood:has([data-mood="fussy"]) .shape, .pill.mood[data-mood="fussy"] .dot, .pill.mood:has([data-mood="fussy"]) .dot { background: var(--fussy); border-radius: 2px; }
 .pill.mood[data-mood="distressed"], .pill.mood:has([data-mood="distressed"]) { color: var(--distressed-text); }
 .pill.mood[data-mood="distressed"] .shape, .pill.mood:has([data-mood="distressed"]) .shape, .pill.mood[data-mood="distressed"] .dot, .pill.mood:has([data-mood="distressed"]) .dot { background: var(--distressed); border-radius: 1px; transform: rotate(45deg); }
-.pill.mood #mood, .pill.mood .value { margin: 0; font-size: inherit; font-weight: 700; line-height: inherit; color: inherit; }
+.pill.mood #mood, .pill.mood .value { margin: 0; font-size: 1.125rem; font-weight: 700; line-height: inherit; color: inherit; }
 
 .status { margin: 0 0 var(--space-3); color: var(--fg-2); font-size: var(--text-caption); }
 /* First-run explanation: full ink, so it is read before the first press. */
@@ -187,7 +187,7 @@ section h2, article h2, .details summary, .card h2 { margin: 0 0 var(--space-2);
 /* Learning ring (Baby tab): the same SVG at 120 px, filling with confirmations toward 20. */
 .ring.learning { width: min(100%, 120px); margin: var(--space-2) auto; }
 .ring.learning .ring-arc { stroke: var(--primary); }
-.ring.learning .ring-centre .value { font-size: 1.5rem; }
+.ring.learning .ring-centre .value { font-size: 1.25rem; }
 .ring.learning .ring-centre .pct { font-size: var(--text-caption); }
 .ring.learning[data-state="learnt"] .ring-arc { stroke: var(--calm); }
 .ring.learning[data-state="learnt"] .ring-centre .value { color: var(--calm-text); }
@@ -198,7 +198,6 @@ section h2, article h2, .details summary, .card h2 { margin: 0 0 var(--space-2);
 .arc path { fill: none; stroke-width: 10; stroke-linecap: round; }
 .arc-track { stroke: var(--muted); }
 .arc-fill { stroke: var(--primary); stroke-dasharray: 100; stroke-dashoffset: 100; }
-.arc-end { font-size: 11px; fill: var(--fg-2); font-family: inherit; }
 .arc-centre { position: absolute; left: 0; right: 0; top: 52%; text-align: center; }
 .arc-centre .value { font-size: var(--text-number); }
 
@@ -301,7 +300,7 @@ section h2, article h2, .details summary, .card h2 { margin: 0 0 var(--space-2);
 .moments button.done::after { content: "\2713"; position: absolute; top: 8px; right: 10px; color: var(--primary-text); font-weight: 700; }
 #moments-status { margin-bottom: var(--space-2); }
 /* Two by two with the long verbs (the old labels) still fits; in the hero's right column too. */
-.quick .moments, .col-side .moments { grid-template-columns: 1fr 1fr; }
+.col-side .moments { grid-template-columns: 1fr 1fr; }
 
 /* ---- fields, steppers, switches -------------------------------------------------------------------- */
 .fields { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
@@ -333,6 +332,13 @@ input::placeholder { color: var(--fg-2); opacity: 1; }
 .hours { margin-top: var(--space-2); }
 .hours summary, .details summary, details.disclosure summary { cursor: pointer; color: var(--primary-text); min-height: 44px; display: flex; align-items: center; font-size: var(--text-body); }
 .hours-fields label { font-size: var(--text-body); flex-wrap: wrap; }
+.details summary { gap: var(--space-3); color: var(--fg); font-weight: 700; list-style: none; }
+.details summary::-webkit-details-marker { display: none; }
+.details summary .grow { flex: 1; }
+.details summary .icon { color: var(--primary-text); }
+.details summary .chev { color: var(--fg-2); transition: transform var(--dur-press); }
+.details[open] summary .chev { transform: rotate(90deg); }
+.details table { margin-top: var(--space-2); }
 
 /* ---- confirmation panel ------------------------------------------------------------------------------- */
 .feedback { border-color: var(--primary); border-width: 2px; }

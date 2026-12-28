@@ -131,7 +131,7 @@
     if (asleep) stamps.push(`Asleep since ${timeOf(state.slept_at)}`);
     else if (state.woke_at) stamps.push(`Awake since ${timeOf(state.woke_at)}`);
     if (state.diaper_at) stamps.push(`Diaper ${timeOf(state.diaper_at)}`);
-    el("moments-status").textContent = stamps.length ? stamps.join(" · ") : "Tap when it happens; the hours below update by themselves.";
+    el("moments-status").textContent = stamps.length ? stamps.join(" · ") : "Tap when it happens; the hours update by themselves.";
     document.querySelectorAll(".moments button").forEach((b) => {
       b.classList.toggle("done", (b.dataset.moment === "slept" && asleep) || (b.dataset.moment === "woke" && !asleep && !!state.woke_at));
     });
