@@ -1,0 +1,152 @@
+/* Design tokens for the Baby Translator page (docs/design/SPEC.md, section 6; ratios in
+   docs/design/TOKENS.md). Every stylesheet reads these: style.css for the components,
+   layout.css for the shell, charts.css and charts.js for the charts.
+   Light and dark are the two blocks below; nothing else in the page names a colour.
+   Every text token clears 4.5:1 on the page, the card and the tile; every ring, bar and chart
+   token clears 3:1. Status colours are never the only cue (a word and a shape go with them). */
+
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces */
+  --bg: #ECFEFF;            /* page */
+  --card: #FFFFFF;          /* cards, inputs */
+  --muted: #E8F1F6;         /* tiles, tracks, future time on charts */
+  --nav: #FFFFFF;           /* tab bar, sidebar, dock, sheets */
+  --sheet: #FFFFFF;
+  --scrim: rgba(11, 29, 36, 0.45);
+
+  /* Text */
+  --fg: #164E63;            /* 8.76 page, 9.11 card, 7.96 tile */
+  --fg-2: #3B6E80;          /* 5.41 / 5.63 / 4.92 */
+  --primary-text: #0E7490;  /* 5.15 / 5.36 / 4.68: links, button text, active tab */
+
+  /* Primary: rings, bars, focus (non-text 3:1) and the Start fill with its text */
+  --primary: #0891B2;       /* 3.54 / 3.68 / 3.22 */
+  --primary-fill: #0E7490;
+  --on-primary: #FFFFFF;    /* 5.36 on the fill */
+  --secondary: #22D3EE;
+
+  /* Moods and states: the colour for shapes, the -text for words */
+  --calm: #059669;          /* 3.62 / 3.77 / 3.29 */
+  --calm-text: #047857;     /* 5.27 / 5.48 / 4.79 */
+  --fussy: #B45309;         /* 4.83 / 5.02 / 4.39 */
+  --fussy-text: #92400E;    /* 6.82 / 7.09 / 6.19 */
+  --distressed: #DC2626;    /* 4.64 / 4.83 / 4.22 */
+  --distressed-text: #B91C1C; /* 6.22 / 6.47 / 5.65 */
+  --on-distressed: #FFFFFF; /* 6.47 on --distressed-text, the delete button */
+
+  /* Aliases so older rules keep working */
+  --accent: var(--calm);
+  --accent-text: var(--calm-text);
+  --amber: var(--fussy);
+  --amber-text: var(--fussy-text);
+  --red: var(--distressed);
+  --red-text: var(--distressed-text);
+
+  /* Lines */
+  --border: #A5F3FC;
+  --line: #CDEFF6;
+  --ring: #0891B2;          /* focus outline, 3.54 on the page */
+  --focus: 3px solid var(--ring);
+  --focus-offset: 2px;
+
+  /* Chart palette: colour plus pattern plus point shape (charts.js). Ratios on the card:
+     5.36, 7.10, 5.02, 6.29, 7.58, 7.13 */
+  --chart-hungry: #0E7490;
+  --chart-tired: #6D28D9;
+  --chart-discomfort: #B45309;
+  --chart-pain: #BE123C;
+  --chart-burping: #475569;
+  --chart-lonely: #166534;
+  --chart-guess-alpha: 0.45;
+  --chart-future: var(--muted);
+  --chart-intensity: var(--fg);
+  --chart-grid: var(--line);
+
+  /* Type: Atkinson Hyperlegible, self-hosted; nothing under 1 rem */
+  --font: "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --text-display: 2.5rem;   /* ring verdict, hero name, 700 */
+  --text-number: 2rem;      /* big numbers, 700, tabular */
+  --text-h1: 1.5rem;
+  --text-h2: 1.125rem;
+  --text-body: 1rem;
+  --text-caption: 1rem;     /* in --fg-2 */
+  --leading: 1.5;
+  --leading-tight: 1.2;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --card-pad: 16px;
+  --gap: 12px;              /* 16 on laptops, set in layout.css */
+  --tabbar-h: 56px;
+
+  /* Radius */
+  --radius-sm: 8px;         /* inputs, small buttons */
+  --radius-tile: 12px;      /* tiles */
+  --radius: 16px;           /* cards */
+  --radius-sheet: 24px;     /* sheet top corners */
+  --radius-pill: 999px;
+
+  /* Elevation: 0 flat, 1 card, 2 sheet, 3 tab bar and dock. Dark: borders only */
+  --shadow-1: 0 1px 2px rgba(22, 78, 99, 0.08);
+  --shadow-2: 0 -8px 24px rgba(22, 78, 99, 0.18);
+  --shadow-3: 0 -1px 0 var(--border);
+  --shadow: var(--shadow-1);
+
+  /* Motion, mirrored in motion.js */
+  --dur-value: 400ms;
+  --dur-press: 150ms;
+  --dur-sheet-in: 320ms;
+  --dur-sheet-out: 220ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0B1D24;
+    --card: #122A33;
+    --muted: #183641;
+    --nav: #0F252E;
+    --sheet: #0F252E;
+    --scrim: rgba(0, 0, 0, 0.55);
+
+    --fg: #E3F4F8;            /* 15.27 / 13.21 / 11.30 */
+    --fg-2: #A7C9D4;          /* 9.83 / 8.51 / 7.27 */
+    --primary-text: #5CD3EA;  /* 9.84 / 8.51 / 7.28 */
+
+    --primary: #22B8D6;       /* 7.32 / 6.33 / 5.41 */
+    --primary-fill: #22B8D6;
+    --on-primary: #06303B;    /* 5.96 on the fill */
+    --secondary: #67E8F9;
+
+    --calm: #34D399;          /* 8.99 / 7.78 / 6.65 */
+    --calm-text: #5EEAB4;     /* 11.44 / 9.90 / 8.46 */
+    --fussy: #FBBF24;         /* 10.35 / 8.96 / 7.66 */
+    --fussy-text: #FCD34D;    /* 11.98 / 10.37 / 8.87 */
+    --distressed: #F87171;    /* 6.25 / 5.40 / 4.62 */
+    --distressed-text: #FCA5A5; /* 9.10 / 7.88 / 6.73 */
+    --on-distressed: #0B1D24; /* 6.25 on --distressed */
+
+    --border: #1F4A58;
+    --line: #1A3D49;
+    --ring: #67E8F9;          /* 11.92 on the page */
+
+    /* Ratios on the card: 6.33, 8.10, 8.96, 5.55, 10.07, 8.58 */
+    --chart-hungry: #22B8D6;
+    --chart-tired: #C4B5FD;
+    --chart-discomfort: #FBBF24;
+    --chart-pain: #FB7185;
+    --chart-burping: #CBD5E1;
+    --chart-lonely: #4ADE80;
+
+    --shadow-1: none;
+    --shadow-2: none;
+    --shadow-3: 0 -1px 0 var(--border);
+    --shadow: none;
+  }
+}
