@@ -176,6 +176,8 @@ def test_websocket_needs_the_token_as_a_subprotocol_when_one_is_set(monkeypatch)
 
 def test_data_endpoints_need_a_bearer_token_when_one_is_set(monkeypatch):
     monkeypatch.setenv("BT_TOKEN", "s3cret")
+    assert client.get("/api/access").status_code == 401
+    assert client.get("/api/access", headers={"Authorization": "Bearer s3cret"}).json() == {"ok": True}
     assert client.get("/api/feedback").status_code == 401
     assert client.get("/api/feedback?token=s3cret").status_code == 401
     assert client.get("/api/feedback", headers={"Authorization": "Bearer s3cret"}).status_code == 200

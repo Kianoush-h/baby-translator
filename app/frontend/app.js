@@ -56,7 +56,7 @@ const AUTH_HEADERS = TOKEN ? { Authorization: `Bearer ${TOKEN}` } : {};
 function readToken() {
   const m = /(?:^#|&)token=([^&]+)/.exec(location.hash);
   if (!m) return null;
-  history.replaceState(null, "", location.pathname + location.search);
+  window.history.replaceState(null, "", location.pathname + location.search);   // `history` is the chart buffer here
   return decodeURIComponent(m[1]);
 }
 
@@ -90,19 +90,31 @@ async function start() {
     socket.send(resampled.buffer);
   };
   ui.stop.disabled = false;
-  await checkHealth();
-  connect();
+  if (await checkHealth()) connect();
 }
 
+// Returns false when the server refuses this page (no or wrong token, other origin): the
+// browser only sees a failed handshake for that, so it is asked over HTTP first.
 async function checkHealth() {
   try {
-    const res = await fetch("/api/health", { headers: AUTH_HEADERS });
-    const h = await res.json();
+    const access = await fetch("/api/access", { headers: AUTH_HEADERS });
+    if (access.status === 401) {
+      stop();
+      setStatus(TOKEN ? "The access token is wrong. Open the page again with the link that contains #token=…" : "This server needs an access token. Open the page as http://<server>/#token=… with the token it was started with.");
+      return false;
+    }
+    if (access.status === 403) {
+      stop();
+      setStatus("The server does not allow this page's address. Open it from the server's own address.");
+      return false;
+    }
+    const h = await (await fetch("/api/health", { headers: AUTH_HEADERS })).json();
     if (h.detector_error) setStatus(h.detector_error);
     else if (h.detector_ready === false) setStatus("Connected. The cry model is still loading, first results in a moment…");
   } catch (err) {
     setStatus("Could not reach the analysis server. Is it running? Retrying…");
   }
+  return true;
 }
 
 function connect() {
@@ -134,8 +146,8 @@ function connect() {
     socket = null;
     if (!stream) return;
     if (event.code === 1008) {
-      setStatus(`The server refused this connection (${event.reason || "not allowed"}). Open the page from the server's own address${TOKEN ? "" : ", with #token=… if one is set"}.`);
       stop();
+      setStatus(`The server refused this connection (${event.reason || "not allowed"}). Open the page from the server's own address${TOKEN ? "" : ", with #token=… if one is set"}.`);
       return;
     }
     scheduleReconnect();

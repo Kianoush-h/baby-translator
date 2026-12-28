@@ -94,6 +94,16 @@ def health() -> dict:
             **status, "learning": REASONS.status()}
 
 
+@app.get("/api/access", dependencies=[Depends(guard_request)])
+def access() -> dict:
+    """200 when this browser may open the stream: same origin and, if set, the right token.
+
+    A WebSocket refused before the handshake looks like a plain network error
+    in the browser, so the page asks here first and can explain a missing token.
+    """
+    return {"ok": True}
+
+
 @app.get("/api/feedback", dependencies=[Depends(guard_request)])
 def feedback_summary() -> dict:
     """What is stored locally: count and size, never the content."""

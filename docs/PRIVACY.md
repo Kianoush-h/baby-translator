@@ -36,6 +36,10 @@ session to prove it.
 - By hand: delete the folder `data/feedback/`. Nothing else holds the data.
 - `GET /api/feedback` shows how many records exist and their size, never their
   content.
+- `GET /api/access` answers 200 when the calling page may open the stream
+  (same origin and, if set, the right token); the page asks it before
+  connecting, because a WebSocket refused before the handshake looks like a
+  plain network error in a browser.
 
 ## Who can connect
 
