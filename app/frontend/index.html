@@ -102,6 +102,15 @@
     </section>
     <!-- end features: alerts -->
 
+    <section class="phone" id="phone">
+      <h2>Phone</h2>
+      <div class="fields">
+        <label class="check" for="keep_awake"><input id="keep_awake" type="checkbox"> Keep the screen on while listening</label>
+      </div>
+      <p class="hint" id="wake-status">Off. The phone locks its screen after its usual time; listening stops when it does.</p>
+      <p class="hint" id="token-line" hidden>This phone remembers the access token for this server. <button type="button" id="forget-token" class="link">Forget the access token</button></p>
+    </section>
+
     <section class="feedback" id="feedback" hidden>
       <h2 id="feedback-title">What did your baby want?</h2>
       <!-- features: which cry the question is about (features.js) -->
@@ -136,6 +145,7 @@
           <tr><th>Sound level</th><td id="level">—</td></tr>
           <tr><th>Pitch</th><td id="pitch">—</td></tr>
           <tr><th>Best-guess scores</th><td id="dist">—</td></tr>
+          <tr><th>Sending</th><td id="rate">—</td></tr>
         </tbody>
       </table>
     </section>

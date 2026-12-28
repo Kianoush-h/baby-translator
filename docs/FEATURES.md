@@ -11,6 +11,9 @@
 | Tell the app about the baby | About your baby | Age, last feed, awake time, diaper change, teething; input features of the reason model |
 | Log a moment with one tap | Fed now, Fell asleep now, Woke up now, Diaper changed now | Timestamps kept in the browser (localStorage); hours since each are recomputed every minute and sent when they change. Typing hours in a field sets the moment; the teething flag clears the next day |
 | Be alerted when crying starts | Alerts | Opt-in, off by default. A notification when the page is in the background (needs the browser permission; without it nothing breaks), plus an optional soft two-note sound above the cry pitch range. At most one alert per 30 s |
+| Keep the screen on | Phone, "Keep the screen on while listening" | Screen Wake Lock while listening, off by default; the line under it says when the browser has none or refused it |
+| Forget the access token | Phone section, shown when a token is held | Removes the token this browser remembered from the `#token=…` link |
+| See what the phone is sending | Details, "Sending" | Window length, sample format and data rate; every 2 s when quiet for 20 s or in the background |
 | Teach the model | What did your baby want? | Appears when a cry has ended, names that cry (time, duration), and hides after the answer or after two minutes. The answer is stored with the episode id, the context at the time and the last seconds of that cry |
 
 Episodes and the summary are kept in memory for the current server process and reload with the page. They are shared by every client of the same server, so a household server shows the same Today list on every phone; context numbers are checked on the server (finite, age 0 to 36 months, hours 0 to 48) before they enter an episode.
