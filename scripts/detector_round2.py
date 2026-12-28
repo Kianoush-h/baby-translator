@@ -181,9 +181,10 @@ def fsd_rows(split: str, seed: int, aug_share: float) -> list[dict]:
             continue
         fold = TUNE_FOLDS[k % 3]
         rows.append({"path": path, "label": 0, "source": f"fsd {split}: {m['group']}", "fold": fold, "aug": "none"})
+    plain = list(rows)
     if split == "dev":
         for aug in AUGMENTATIONS:
-            picks = rng.sample(rows, int(len(rows) * aug_share))
+            picks = rng.sample(plain, int(len(plain) * aug_share))
             rows.extend({**r, "aug": aug} for r in picks)
     return rows
 
@@ -216,8 +217,9 @@ def enes_rows(seed: int, per_baby: int, aug_share: float) -> list[dict]:
                 offset = max(starts, key=lambda s: float(np.sqrt(np.mean(audio[s : s + block] ** 2))))
             rows.append({"path": path, "label": 1, "source": "cry: EnesBabyCries1 bouts", "fold": TUNE_FOLDS[k % 3],
                          "aug": "none", "offset": int(offset * SR / sr)})
+    plain = list(rows)
     for aug in AUGMENTATIONS:
-        picks = rng.sample(rows, int(len(rows) * aug_share))
+        picks = rng.sample(plain, int(len(plain) * aug_share))
         rows.extend({**r, "aug": aug} for r in picks)
     return rows
 
