@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -34,10 +35,10 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import __version__
 from .detectors import make_detector, torch_threads
-from .feedback import FeedbackStore
+from .feedback import ANSWERS, FeedbackStore
 from .pipeline import Pipeline
 from .reasons import PersonalReasonModel
-from .security import POLICY_VIOLATION, allowed_hosts, guard_request, websocket_allowed
+from .security import POLICY_VIOLATION, accept_subprotocol, allowed_hosts, guard_request, websocket_allowed
 
 log = logging.getLogger("babytranslator")
 
@@ -45,6 +46,7 @@ SAMPLE_RATE = 16000
 MAX_FRAME_S = 10                      # longest audio frame accepted
 MAX_FRAME_BYTES = MAX_FRAME_S * SAMPLE_RATE * 4
 MAX_SKIPPED = 5                       # stale windows still fed to the history when behind
+FEEDBACK_INTERVAL_S = 5.0             # one confirmation per connection per 5 s
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 ROOT = Path(__file__).resolve().parents[3]
 FEEDBACK = FeedbackStore(ROOT / "data" / "feedback")
@@ -92,6 +94,20 @@ def health() -> dict:
             **status, "learning": REASONS.status()}
 
 
+@app.get("/api/feedback", dependencies=[Depends(guard_request)])
+def feedback_summary() -> dict:
+    """What is stored locally: count and size, never the content."""
+    return {"count": FEEDBACK.count(), "bytes": FEEDBACK.size_bytes(), "folder": str(FEEDBACK.root)}
+
+
+@app.delete("/api/feedback", dependencies=[Depends(guard_request)])
+def delete_feedback() -> dict:
+    """Remove every confirmation record and audio clip and forget the personal model."""
+    removed = FEEDBACK.delete_all()
+    REASONS.refresh()
+    return {"deleted": removed, "count": FEEDBACK.count(), "learning": REASONS.status()}
+
+
 class Session:
     """Per-connection state shared by the reader and the worker task."""
 
@@ -103,6 +119,7 @@ class Session:
         self.dropped = 0
         self.wake = asyncio.Event()
         self.send_lock = asyncio.Lock()
+        self.last_feedback = -1e9
 
     def push(self, audio: np.ndarray) -> None:
         self.frames += 1
@@ -151,7 +168,7 @@ async def analyse(ws: WebSocket) -> None:
     if (reason := await websocket_allowed(ws)) is not None:
         await ws.close(code=POLICY_VIOLATION, reason=reason)
         return
-    await ws.accept()
+    await ws.accept(subprotocol=accept_subprotocol(ws))
     session = Session()
     worker = asyncio.create_task(_worker(ws, session))
     try:
@@ -197,11 +214,20 @@ async def _handle_text(ws: WebSocket, session: Session, text: str) -> None:
         except (ValueError, TypeError):
             await _send(ws, session, {"error": "bad_context", "message": "Context must be a JSON object"})
     elif text.startswith("feedback "):
+        answer = text[9:].strip()
+        if answer not in ANSWERS:
+            await _send(ws, session, {"feedback": "rejected"})
+            return
+        now = time.monotonic()
+        if now - session.last_feedback < FEEDBACK_INTERVAL_S:
+            await _send(ws, session, {"feedback": "too_soon"})
+            return
         pipeline = session.pipeline
         try:
-            FEEDBACK.save(text[9:].strip(), pipeline.context, session.last_dist,
+            FEEDBACK.save(answer, pipeline.context, session.last_dist,
                           pipeline.recent_audio(), SAMPLE_RATE, pipeline.last_embedding())
             REASONS.refresh()
+            session.last_feedback = now
             await _send(ws, session, {"feedback": "saved", "count": FEEDBACK.count(),
                                       "learning": REASONS.status()})
         except ValueError:

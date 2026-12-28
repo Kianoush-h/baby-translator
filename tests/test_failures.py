@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from babytranslator import server
-from babytranslator.security import bind_allowed, host_of, origin_allowed, token_ok
+from babytranslator.security import bind_allowed, encode_token, host_of, origin_allowed, subprotocol_token, token_ok
 from babytranslator.server import MAX_FRAME_BYTES, SAMPLE_RATE, app
 from test_pipeline import cry_like
 
@@ -149,23 +149,38 @@ def test_unknown_host_header_is_rejected():
 
 def test_token_rules(monkeypatch):
     monkeypatch.delenv("BT_TOKEN", raising=False)
-    assert token_ok(None, None)
+    assert token_ok(None)
     monkeypatch.setenv("BT_TOKEN", "s3cret")
-    assert not token_ok(None, None)
-    assert not token_ok("wrong", None)
-    assert token_ok("s3cret", None)
-    assert token_ok(None, "Bearer s3cret")
+    assert not token_ok(None)
+    assert not token_ok("wrong")
+    assert token_ok("s3cret")
+    assert subprotocol_token("bt, " + encode_token("s3cret")) == "s3cret"
+    assert subprotocol_token("bt, bt-token.%%%") is None
+    assert subprotocol_token("bt") is None
 
 
-def test_websocket_needs_the_token_when_one_is_set(monkeypatch):
+def test_websocket_needs_the_token_as_a_subprotocol_when_one_is_set(monkeypatch):
     monkeypatch.setenv("BT_TOKEN", "s3cret")
     with pytest.raises(WebSocketDisconnect) as err:
-        with client.websocket_connect("/ws"):
+        with client.websocket_connect("/ws", subprotocols=["bt"]):
             pass
     assert err.value.code == 1008
-    with client.websocket_connect("/ws?token=s3cret") as ws:
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect("/ws?token=s3cret"):      # the query string is not accepted
+            pass
+    with client.websocket_connect("/ws", subprotocols=["bt", encode_token("s3cret")]) as ws:
+        assert ws.accepted_subprotocol == "bt"
         ws.send_bytes(window())
         assert ws.receive_json()["frame"] == 1
+
+
+def test_data_endpoints_need_a_bearer_token_when_one_is_set(monkeypatch):
+    monkeypatch.setenv("BT_TOKEN", "s3cret")
+    assert client.get("/api/feedback").status_code == 401
+    assert client.get("/api/feedback?token=s3cret").status_code == 401
+    assert client.get("/api/feedback", headers={"Authorization": "Bearer s3cret"}).status_code == 200
+    assert client.get("/api/feedback", headers={"Authorization": "Bearer s3cret",
+                                                "origin": "https://evil.example"}).status_code == 403
 
 
 def test_bind_outside_loopback_needs_a_token():

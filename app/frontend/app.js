@@ -47,8 +47,22 @@ function sendFeedback(answer) {
 }
 
 // Connection: the socket reconnects by itself with backoff while the microphone is on.
-const TOKEN = new URLSearchParams(location.search).get("token");
-const WS_URL = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws${TOKEN ? `?token=${encodeURIComponent(TOKEN)}` : ""}`;
+// An access token (BT_TOKEN on the server) arrives once in the URL fragment, /#token=..., is kept in
+// memory only and is removed from the address bar so it never reaches history or server logs.
+const TOKEN = readToken();
+const WS_URL = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
+const AUTH_HEADERS = TOKEN ? { Authorization: `Bearer ${TOKEN}` } : {};
+
+function readToken() {
+  const m = /(?:^#|&)token=([^&]+)/.exec(location.hash);
+  if (!m) return null;
+  history.replaceState(null, "", location.pathname + location.search);
+  return decodeURIComponent(m[1]);
+}
+
+function base64url(text) {
+  return btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
 let reconnectTimer = null;
 let reconnectDelay = 1000;
 let everConnected = false;
@@ -82,7 +96,7 @@ async function start() {
 
 async function checkHealth() {
   try {
-    const res = await fetch(`/api/health${TOKEN ? `?token=${encodeURIComponent(TOKEN)}` : ""}`);
+    const res = await fetch("/api/health", { headers: AUTH_HEADERS });
     const h = await res.json();
     if (h.detector_error) setStatus(h.detector_error);
     else if (h.detector_ready === false) setStatus("Connected. The cry model is still loading, first results in a moment…");
@@ -93,7 +107,7 @@ async function checkHealth() {
 
 function connect() {
   if (!stream) return;
-  socket = new WebSocket(WS_URL);
+  socket = new WebSocket(WS_URL, TOKEN ? ["bt", "bt-token." + base64url(TOKEN)] : ["bt"]);
   socket.binaryType = "arraybuffer";
   socket.onopen = () => {
     reconnectDelay = 1000;
@@ -120,7 +134,7 @@ function connect() {
     socket = null;
     if (!stream) return;
     if (event.code === 1008) {
-      setStatus(`The server refused this connection (${event.reason || "not allowed"}). Open the page from the server's own address${TOKEN ? "" : ", with ?token= if one is set"}.`);
+      setStatus(`The server refused this connection (${event.reason || "not allowed"}). Open the page from the server's own address${TOKEN ? "" : ", with #token=… if one is set"}.`);
       stop();
       return;
     }
