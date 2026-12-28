@@ -289,9 +289,11 @@
           <div class="col-a">
             <section class="card flat profile" id="profile" aria-labelledby="h-profile">
               <h2 id="h-profile"><svg class="icon" aria-hidden="true"><use href="#i-baby"/></svg>Profile</h2>
-              <div class="fields">
-                <label for="baby_name">Name (optional)</label>
-                <input id="baby_name" type="text" class="name" placeholder="Your baby" autocomplete="off" maxlength="24">
+              <div class="profile-row">
+                <div class="profile-name">
+                  <label for="baby_name">Name (optional)</label>
+                  <input id="baby_name" type="text" class="name" placeholder="Your baby" autocomplete="off" autocapitalize="words" enterkeyhint="done" maxlength="24">
+                </div>
                 <div class="stepper">
                   <label for="age_months">Age in months</label>
                   <div class="stepper-row">
@@ -301,37 +303,43 @@
                   </div>
                 </div>
               </div>
+              <p class="hint" id="profile-hint">Optional. The name stays on this phone; the age helps the guess, since a newborn and a one-year-old cry for different reasons.</p>
             </section>
 
-            <section class="card flat learning-card" aria-labelledby="h-learning">
-              <h2 id="h-learning">Learning</h2>
-              <div class="ring learning" id="learning-ring" data-state="quiet">
-                <svg viewBox="0 0 120 120" aria-hidden="true">
-                  <circle class="ring-track" cx="60" cy="60" r="50"/>
-                  <circle class="ring-arc" id="learning-arc" cx="60" cy="60" r="50" pathLength="100"/>
-                </svg>
-                <div class="ring-centre">
-                  <p class="value" id="learning-count">0 of 20</p>
+            <section class="card flat learning-card" id="learning-card" aria-labelledby="h-learning">
+              <h2 id="h-learning"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Learning</h2>
+              <div class="learning-head">
+                <div class="ring learning" id="learning-ring" data-state="quiet" role="img" aria-label="0 of 20 confirmations">
+                  <svg viewBox="0 0 120 120" aria-hidden="true">
+                    <circle class="ring-track" cx="60" cy="60" r="50"/>
+                    <circle class="ring-arc" id="learning-arc" cx="60" cy="60" r="50" pathLength="100"/>
+                  </svg>
+                  <div class="ring-centre">
+                    <p class="value" id="learning-count">0 of 20</p>
+                    <p class="pct" id="learning-word">answers</p>
+                  </div>
+                </div>
+                <div class="learning-text">
+                  <p class="hint learning" id="learning">Answer the question after a cry; from 20 answers the guess is learnt from your baby. Expect about 40 percent right then (33 by chance).</p>
+                  <p class="hint">Until then the reason is a best guess with a percent, from the sound and what you enter here.</p>
                 </div>
               </div>
-              <p class="hint learning" id="learning">Answer the question after a cry; from 20 answers the guess is learnt from your baby. Expect about 40 percent right then (33 by chance).</p>
             </section>
           </div>
 
           <div class="col-b">
-            <section class="card flat context" aria-labelledby="h-context">
-              <h2 id="h-context">Context</h2>
-              <p class="hint">Optional. The model uses these next to the sound; it learns how much they matter from confirmations.</p>
+            <section class="card flat context" id="context" aria-labelledby="h-context">
+              <h2 id="h-context"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Context</h2>
+              <p class="hint">Optional. The model uses these next to the sound; it learns how much they matter from your answers.</p>
               <ul class="context-list" id="context-list">
                 <li class="context-row" data-key="fed"><svg class="icon" aria-hidden="true"><use href="#i-bottle"/></svg><span class="label">Fed</span><span class="ago ctx" data-ctx="fed"></span></li>
-                <li class="context-row" data-key="sleep"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg><span class="label">Asleep or awake</span><span class="ago ctx" data-ctx="sleep"></span></li>
+                <li class="context-row" data-key="sleep"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg><span class="label" data-ctx-label="sleep">Asleep or awake</span><span class="ago ctx" data-ctx="sleep"></span></li>
                 <li class="context-row" data-key="diaper"><svg class="icon" aria-hidden="true"><use href="#i-diaper"/></svg><span class="label">Diaper</span><span class="ago ctx" data-ctx="diaper"></span></li>
+                <li class="context-row switch-row"><label class="switch" for="asleep"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg><input id="asleep" type="checkbox" role="switch"><span class="sw" aria-hidden="true"></span><span class="text">Asleep now</span></label></li>
+                <li class="context-row switch-row"><label class="switch" for="teething_or_vaccine"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><input id="teething_or_vaccine" type="checkbox" role="switch"><span class="sw" aria-hidden="true"></span><span class="text">Teething or vaccination today</span></label></li>
               </ul>
-              <p class="hint"><button type="button" class="link" data-go="live">Log a moment<svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button></p>
-              <div class="fields">
-                <label class="switch" for="asleep"><input id="asleep" type="checkbox" role="switch"><span class="sw" aria-hidden="true"></span><span class="text">Asleep now</span></label>
-                <label class="switch" for="teething_or_vaccine"><input id="teething_or_vaccine" type="checkbox" role="switch"><span class="sw" aria-hidden="true"></span><span class="text">Teething or vaccination today</span></label>
-              </div>
+              <p class="hint" id="context-empty">Tap Fed, Slept, Woke or Diaper on Live when it happens.</p>
+              <p class="row-link"><button type="button" class="link" data-go="live">Log a moment<svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button></p>
               <details class="hours">
                 <summary>Set the hours by hand</summary>
                 <div class="fields hours-fields">
@@ -376,16 +384,18 @@
 
             <section class="card flat privacy" id="privacy" aria-labelledby="h-privacy">
               <h2 id="h-privacy"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Privacy</h2>
-              <p class="hint">Audio is analysed as it comes in and never stored. Your confirmations are the only saved audio: the last seconds of each cry you answered about.</p>
-              <p class="row-link"><button type="button" class="secondary danger" id="delete-data"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>Delete my data</button></p>
-              <p class="hint" id="privacy-status"></p>
+              <p>Audio is analysed as it comes in and never stored; nothing leaves this server.</p>
+              <p>Your confirmations are the only saved audio: the last seconds of each cry you answered about, kept so the model can learn your baby.</p>
+              <p class="row-link"><button type="button" class="danger" id="delete-data"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>Delete my data</button></p>
+              <p class="hint" id="privacy-status" role="status"></p>
             </section>
           </div>
 
           <div class="col-b">
-            <section class="card flat test-sounds" aria-labelledby="h-test">
+            <section class="card flat test-sounds" id="test-sounds" aria-labelledby="h-test">
               <h2 id="h-test"><svg class="icon" aria-hidden="true"><use href="#i-sound"/></svg>Test sounds</h2>
-              <button type="button" class="row" id="open-samples-2" data-sheet="sheet-samples"><span>Try it without a baby</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+              <button type="button" class="row settings-row" id="open-samples-2" data-sheet="sheet-samples"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span class="grow">Try it without a baby</span><svg class="icon chev" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+              <p class="hint">Short sample cries and other sounds, played through the speakers or sent straight to the app.</p>
             </section>
 
             <details class="details card flat">
@@ -404,6 +414,8 @@
               <h2 id="h-about"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>About</h2>
               <p class="hint" id="about-version">Baby Translator</p>
               <p class="hint">An early research build, not medical advice. Everything runs on your own server; no account, no tracking.</p>
+              <p class="hint" id="about-cert" hidden><a href="/baby-translator.crt">Certificate for this server</a>, to install once so the phone trusts the page.</p>
+              <p class="hint credits">Type: Atkinson Hyperlegible. Motion: GSAP. Charts: Chart.js. Sample sounds are credited in the test-sounds sheet.</p>
             </section>
           </div>
         </div>

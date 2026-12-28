@@ -319,7 +319,7 @@ input::placeholder { color: var(--fg-2); opacity: 1; }
 
 /* Toggle switch: the native checkbox stays for the keyboard and screen readers; the track is drawn.
    Knob on the track: 5.63 off and 5.36 on in the light, 9.83 and 7.32 in the dark. */
-.switch { position: relative; cursor: pointer; justify-content: space-between; }
+.switch { position: relative; display: flex; align-items: center; gap: var(--space-2); min-height: 44px; cursor: pointer; justify-content: space-between; }
 .switch input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
 .switch .sw { position: relative; flex: none; width: 48px; height: 28px; border-radius: 14px; background: var(--fg-2); transition: background var(--dur-press); order: 2; }
 .switch .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--card); transition: transform var(--dur-press); }
@@ -366,11 +366,22 @@ input::placeholder { color: var(--fg-2); opacity: 1; }
 .context-row.switch .text { font-weight: 700; }
 .context-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); align-items: center; }
 
+/* Switch rows inside the context list: icon, text, track at the right, 52 px tall. */
+.context-row.switch-row { display: block; padding: 0; }
+.context-row.switch-row .switch { min-height: 52px; gap: var(--space-3); padding: 6px 0; }
+.context-row.switch-row .icon { width: 24px; height: 24px; margin-right: 4px; color: var(--primary-text); }
+.context-row.switch-row .text { font-weight: 700; }
+.learning-text .hint:first-child { margin-top: 0; }
+
 /* ---- Settings tab rows --------------------------------------------------------------------------------- */
-.settings-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; min-height: 52px; padding: 10px 12px; text-align: left; border-color: var(--border); border-radius: var(--radius-tile); color: var(--fg); background: var(--card); }
-.settings-row .icon { color: var(--primary-text); }
-.settings-row .grow { flex: 1; }
-.settings-row .chev { color: var(--fg-2); }
+button.row, .settings-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; min-height: 52px; padding: 10px 12px; text-align: left; border-color: var(--border); border-radius: var(--radius-tile); color: var(--fg); background: var(--card); font-weight: 700; }
+button.row .icon, .settings-row .icon { color: var(--primary-text); }
+button.row .chev, .settings-row .chev { color: var(--fg-2); }
+/* The confirm sheet's "Delete": a red fill with text that clears 4.5:1 in both modes (6.47 light, 6.25 dark). */
+.sheet .confirm-actions button.primary.danger { background: var(--distressed-text); border-color: var(--distressed-text); color: var(--on-distressed); }
+@media (prefers-color-scheme: dark) { .sheet .confirm-actions button.primary.danger { background: var(--distressed); border-color: var(--distressed); } }
+
+.settings-row .grow, button.row .grow { flex: 1; }
 .privacy p { margin: var(--space-1) 0 0; }
 #privacy-status:empty { display: none; }
 .about dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: var(--space-2) 0 0; }
