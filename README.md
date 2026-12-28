@@ -7,10 +7,33 @@ Author: Kianoush Haratiannejadi
 
 ## Status
 
-Phase 1, research, with a first runnable skeleton of the app. Progress is tracked in the
-[issues](../../issues) and summarised in [docs/PLAN.md](docs/PLAN.md).
+Working app, version 0.3. Three improvement rounds are merged, each reviewed by
+four independent reviewers and approved by the owner; every number below is
+measured on held-out data and reproducible by a script in `scripts/`.
 
-## What it will do
+| Round | What it delivered |
+| --- | --- |
+| 1 | CLAP cry detector, intensity and mood, parent context, personal reason model, cry log, alerts, CSV, reconnects, privacy page, origin and token guards |
+| 2 | Detector head for quiet phone recordings, roughness-based intensity index, personal model with a measured learning curve, HTTPS and installable app for phones |
+| 3 | Dashboard: Live, Today, Baby and Settings tabs, interactive charts, test sounds |
+
+<p>
+<img src="docs/screenshots/r3-final-live-phone.png" alt="Live tab on a phone" width="230">
+<img src="docs/screenshots/r3-final-today-phone.png" alt="Today tab on a phone" width="230">
+</p>
+<p>
+<img src="docs/screenshots/r3-final-today-laptop.png" alt="Today tab on a laptop" width="480">
+</p>
+
+## Measured limits
+
+| Question | Result | Where |
+| --- | --- | --- |
+| Is a baby crying? | AUC 0.99 on household sounds; 87 percent of quiet 8 kHz phone recordings caught; 0.1 percent false alarms on 1,960 everyday sounds | `research/detection-eval.md` |
+| How intense is the cry? | Pain versus no-pain AUC 0.75 on pain-rated cries; not a pain measure, labelled as intensity | `docs/STRESS.md` |
+| What does the baby want? | At chance across babies from sound alone; about 41 percent after 20 of the parent's confirmations against 33 by chance | `research/reason-experiments.md`, `research/personal-model.md` |
+
+## What it shows
 
 | Output | Meaning | Source |
 | --- | --- | --- |
@@ -145,3 +168,14 @@ app/backend/.venv/Scripts/python.exe -m pytest tests -q
 ```
 
 The CLAP tests run only when the weights are in the cache (`HF_HOME`).
+
+## Credits
+
+| Part | Source | Licence |
+| --- | --- | --- |
+| Cry detector | [CLAP](https://huggingface.co/laion/clap-htsat-unfused) by LAION | CC0 model weights, downloaded on first use |
+| Charts | [Chart.js](https://www.chartjs.org/) 4.4 | MIT, vendored |
+| Motion | [GSAP](https://gsap.com/) 3.12 | GSAP standard licence, vendored |
+| Font | [Atkinson Hyperlegible](https://www.brailleinstitute.org/freefont/) | SIL Open Font Licence, self-hosted |
+| Test sounds | ESC-50 excerpts, see `tests/fixtures/README.md` | CC BY 3.0 and CC0 |
+| Research data | EnesBabyCries1, hoyyu1, FSD50K, Fauchon pain-rated cries, donateacry; see `research/datasets.md` | Per set, research use |
