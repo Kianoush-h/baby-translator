@@ -1,6 +1,7 @@
-// Browser client: microphone -> 1 s windows at 16 kHz -> WebSocket -> live cards.
+// Browser client: microphone -> 1 s windows at 16 kHz -> WebSocket -> live indicators.
+// The gauges, meters and charts are drawn by dashboard.js (window.dash); this file owns the
+// microphone, the socket, the text values and the connection states.
 const TARGET_RATE = 16000;
-const HISTORY = 30;
 const QUIET_DB = -50;          // under this a window is "quiet" (the same line the Crying card uses)
 const QUIET_AFTER_S = 20;      // this long without sound: send every 2 s instead of every 1 s
 const SLOW_WINDOWS = 2;        // seconds per frame when quiet or in the background (the server smooths over seconds)
@@ -10,9 +11,9 @@ const ui = {
   start: el("start"), stop: el("stop"), status: el("status"),
   crying: el("crying"), cryHint: el("cry-hint"), cardCry: el("card-cry"),
   need: el("need"), needHint: el("need-hint"),
-  mood: el("mood"), stress: el("stress"), stressBar: el("stress-bar"),
+  mood: el("mood"), stress: el("stress"),
   level: el("level"), pitch: el("pitch"), dist: el("dist"), rate: el("rate"),
-  chart: el("chart"), contextKnown: el("context-known"),
+  contextKnown: el("context-known"),
   feedback: el("feedback"), feedbackStatus: el("feedback-status"), learning: el("learning"),
   announce: el("announce"), explain: el("explain"),
   keepAwake: el("keep_awake"), wakeStatus: el("wake-status"), tokenLine: el("token-line"), forgetToken: el("forget-token"),
@@ -24,7 +25,7 @@ let feedbackEpisode = null;   // set by features.js: the episode the answer is a
 
 let audioContext, stream, socket, workletNode, fallbackNode;
 let firstResult = false;
-const history = [];
+let sampleFeed = false;       // a test sound (samples.js) is being pushed through the frame path
 
 ui.start.addEventListener("click", start);
 ui.stop.addEventListener("click", () => stop());
@@ -67,7 +68,7 @@ const AUTH_HEADERS = TOKEN ? { Authorization: `Bearer ${TOKEN}` } : {};
 function readToken() {
   const m = /(?:^#|&)token=([^&]+)/.exec(location.hash);
   if (m) {
-    window.history.replaceState(null, "", location.pathname + location.search);   // `history` is the chart buffer here
+    window.history.replaceState(null, "", location.pathname + location.search);
     const token = decodeURIComponent(m[1]);
     try { localStorage.setItem(TOKEN_KEY, token); } catch (err) { /* private mode: this visit only */ }
     return token;
@@ -78,7 +79,7 @@ function readToken() {
 function forgetToken() {
   try { localStorage.removeItem(TOKEN_KEY); } catch (err) { /* nothing stored */ }
   ui.tokenLine.hidden = true;
-  setStatus("Access token forgotten. Open the page again with the link that contains #token=… to connect.");
+  setStatus("Access token forgotten. Open the page again with the link that contains #token=… to connect.", "off");
 }
 if (TOKEN) ui.tokenLine.hidden = false;
 ui.forgetToken.addEventListener("click", forgetToken);
@@ -106,18 +107,19 @@ async function start() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     setStatus(window.isSecureContext
       ? "This browser cannot open the microphone. Use Safari on iPhone or Chrome on Android."
-      : "The microphone only works on a secure page. Open the app over https, or on this computer as localhost.");
+      : "The microphone only works on a secure page. Open the app over https, or on this computer as localhost.", "error");
     ui.start.disabled = false;
     return;
   }
-  setStatus("Asking for the microphone…");
+  setStatus("Asking for the microphone…", "asking");
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   } catch (err) {
-    setStatus(microphoneError(err));
+    setStatus(microphoneError(err), "error");
     ui.start.disabled = false;
     return;
   }
+  ui.start.disabled = true;                // a sample run stopped by this press re-enabled it meanwhile
   try {
     await openAudio(!IOS);                 // iOS: the hardware rate, resampled here; others: ask for 16 kHz
   } catch (err) {
@@ -129,6 +131,7 @@ async function start() {
   ui.stop.disabled = false;
   sender.reset();
   requestWakeLock();
+  if (socket && socket.readyState <= WebSocket.OPEN) return;   // a sample run already opened the socket
   if (await checkHealth()) connect();
 }
 
@@ -240,7 +243,7 @@ function levelDb(samples) {
 }
 
 function showRate() {
-  if (!stream) { ui.rate.textContent = "—"; return; }
+  if (!stream && !sampleFeed) { ui.rate.textContent = "—"; return; }
   const { n, why } = sender.mode();
   ui.rate.textContent = `every ${n} s${why ? ` (${why})` : ""}, 16-bit, ${Math.round(TARGET_RATE * 2 / 1024 / n)} kB/s`;
 }
@@ -252,8 +255,8 @@ function onTrackEnded() {
 
 function onContextState() {
   if (!audioContext || !stream) return;
-  if (audioContext.state === "running") { if (firstResult) setStatus("Listening. Keep the phone within a few metres of your baby."); return; }
-  setStatus("Audio paused by the phone (" + audioContext.state + "). Tap anywhere to resume.");
+  if (audioContext.state === "running") { if (firstResult) setStatus("Listening. Keep the phone within a few metres of your baby.", "listening"); return; }
+  setStatus("Audio paused by the phone (" + audioContext.state + "). Tap anywhere to resume.", "error", "Paused");
 }
 
 async function resumeIfSuspended() {
@@ -324,24 +327,24 @@ async function checkHealth() {
       return false;
     }
     const h = await (await fetch("/api/health", { headers: AUTH_HEADERS })).json();
-    if (h.detector_error) setStatus(h.detector_error);
-    else if (h.detector_ready === false) setStatus("Connected. The cry model is still loading, first results in a moment…");
+    if (h.detector_error) setStatus(h.detector_error, "error");
+    else if (h.detector_ready === false) setStatus("Connected. The cry model is still loading, first results in a moment…", "connecting");
   } catch (err) {
-    setStatus("Could not reach the analysis server. Is it running? Retrying…");
+    setStatus("Could not reach the analysis server. Is it running? Retrying…", "reconnecting");
   }
   return true;
 }
 
 function connect() {
-  if (!stream) return;
-  setStatus(everConnected ? "Reconnecting…" : "Connecting to the analysis server…");
+  if (!stream && !sampleFeed) return;
+  setStatus(everConnected ? "Reconnecting…" : "Connecting to the analysis server…", everConnected ? "reconnecting" : "connecting");
   socket = new WebSocket(WS_URL, TOKEN ? ["bt", "bt-token." + base64url(TOKEN)] : ["bt"]);
   socket.binaryType = "arraybuffer";
   firstResult = false;
   socket.onopen = () => {
     reconnectDelay = 1000;
     everConnected = true;
-    setStatus("Connected. Loading the model, the first result takes a moment…");
+    setStatus("Connected. Loading the model, the first result takes a moment…", "connecting");
     socket.send("format int16");
     sendContext();
   };
@@ -350,7 +353,7 @@ function connect() {
     document.dispatchEvent(new CustomEvent("bt:message", { detail: data }));   // features.js listens
     if (data.episodes && !data.feedback) return;                                // rendered by features.js
     if (data.error) {
-      setStatus(data.message || data.error);
+      setStatus(data.message || data.error, "error");
       return;
     }
     if (data.feedback) {
@@ -360,12 +363,12 @@ function connect() {
         : data.feedback === "too_soon" ? "One confirmation every few seconds, please." : "Not saved.";
       return;
     }
-    if (!firstResult) { firstResult = true; setStatus("Listening. Keep the phone within a few metres of your baby."); }
+    if (!firstResult) { firstResult = true; setStatus(stream ? "Listening. Keep the phone within a few metres of your baby." : "Listening to the sample, not the microphone.", "listening"); }
     render(data);
   };
   socket.onclose = (event) => {
     socket = null;
-    if (!stream) return;
+    if (!stream && !sampleFeed) return;
     if (event.code === 1008) {
       stop(`The server refused this connection (${event.reason || "not allowed"}). Open the page from the server's own address${TOKEN ? "" : ", with #token=… if one is set"}.`);
       return;
@@ -377,12 +380,13 @@ function connect() {
 
 function scheduleReconnect() {
   const seconds = Math.round(reconnectDelay / 1000);
-  setStatus(everConnected ? `Connection lost. Reconnecting in ${seconds} s…` : `Cannot reach the analysis server. Check that it is running; retrying in ${seconds} s…`);
-  reconnectTimer = setTimeout(() => { reconnectTimer = null; if (stream) connect(); }, reconnectDelay);
+  setStatus(everConnected ? `Connection lost. Reconnecting in ${seconds} s…` : `Cannot reach the analysis server. Check that it is running; retrying in ${seconds} s…`, "reconnecting");
+  reconnectTimer = setTimeout(() => { reconnectTimer = null; if (stream || sampleFeed) connect(); }, reconnectDelay);
   reconnectDelay = Math.min(reconnectDelay * 2, 30000);
 }
 
-function stop(message = "Microphone off. Press Start to begin.") {
+function stop(message = "Microphone off. Press Start to begin.", state = message === "Microphone off. Press Start to begin." ? "off" : "error") {
+  sampleFeed = false;
   if (reconnectTimer) clearTimeout(reconnectTimer);
   reconnectTimer = null;
   reconnectDelay = 1000;
@@ -400,9 +404,32 @@ function stop(message = "Microphone off. Press Start to begin.") {
   showRate();
   ui.stop.disabled = true;
   ui.start.disabled = false;
-  setStatus(message);
-  document.dispatchEvent(new CustomEvent("bt:stopped"));   // features.js clears "Crying now"
+  setStatus(message, state);
+  if (window.dash) dash.stopped();
+  document.dispatchEvent(new CustomEvent("bt:stopped"));   // features.js clears "Crying now"; samples.js ends a run
 }
+
+// Test sounds (samples.js): frames made from a sample file travel the microphone's path, sender ->
+// socket, so the indicators, the episodes and the confirmation panel react without a microphone.
+// begin() opens the connection when the microphone has not; end() closes it again unless it has.
+const feed = {
+  begin() {
+    sampleFeed = true;
+    ui.stop.disabled = false;
+    showRate();
+    if (socket || reconnectTimer) return;
+    checkHealth().then((ok) => { if (ok && sampleFeed && !socket) connect(); });
+  },
+  open() { return !!socket && socket.readyState === WebSocket.OPEN; },
+  push(samples) { sender.push(samples); sender.flush(); },
+  end(message = "Sample finished. Press Start to listen with the microphone.") {
+    if (!sampleFeed) return;
+    sampleFeed = false;
+    if (!stream) stop(message, "off");
+    else showRate();
+  },
+};
+window.btFeed = feed;
 
 // Rate conversion for browsers that do not give 16 kHz: a box average over `ratio` samples takes
 // out most of what would alias, then linear interpolation picks the output samples.
@@ -450,38 +477,13 @@ function render(a) {
   ui.contextKnown.textContent = (a.context_known || []).join(" · ");
   ui.learning.textContent = learningText(a.learning);
   ui.mood.textContent = label(a.mood);
-  ui.stress.textContent = a.stress;
-  ui.stressBar.style.width = `${a.stress}%`;
+  if (!window.dash) ui.stress.textContent = a.stress;          // dashboard.js counts the number up otherwise
   ui.level.textContent = `${a.level_db} dBFS`;
   ui.pitch.textContent = a.f0_hz ? `${a.f0_hz} Hz` : "—";
   ui.dist.textContent = Object.keys(a.need_dist).length
     ? Object.entries(a.need_dist).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${label(k)} ${Math.round(v * 100)}%`).join(" · ")
     : "—";
-  history.push({ cry: a.cry_prob, stress: a.stress / 100 });
-  if (history.length > HISTORY) history.shift();
-  drawChart();
-}
-
-function drawChart() {
-  const ctx = ui.chart.getContext("2d");
-  const { width, height } = ui.chart;
-  ctx.clearRect(0, 0, width, height);
-  const theme = getComputedStyle(document.documentElement);   // follows light and dark mode
-  const colour = (name) => theme.getPropertyValue(name).trim();
-  ctx.strokeStyle = colour("--line");
-  ctx.beginPath(); ctx.moveTo(0, height / 2); ctx.lineTo(width, height / 2); ctx.stroke();
-  const step = width / (HISTORY - 1);
-  const line = (key, colour) => {
-    ctx.strokeStyle = colour; ctx.lineWidth = 2; ctx.beginPath();
-    history.forEach((p, i) => {
-      const x = width - (history.length - 1 - i) * step;
-      const y = height - 4 - p[key] * (height - 8);
-      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-    });
-    ctx.stroke();
-  };
-  line("cry", colour("--cry"));
-  line("stress", colour("--stress"));
+  if (window.dash) dash.update(a);                              // ring, arc, mood scale, bars, meter and chart
 }
 
 // Plain words for the Crying card: a quiet room is not "No, 0% confident".
@@ -511,4 +513,9 @@ function label(key) {
   return key ? key.charAt(0).toUpperCase() + key.slice(1) : "—";
 }
 
-function setStatus(text) { ui.status.textContent = text; }
+// The sentence goes to the status line; the state (off, asking, connecting, listening,
+// reconnecting, error) colours the pill in the header, with an optional word for it.
+function setStatus(text, state, word) {
+  ui.status.textContent = text;
+  if (state && window.dash) dash.status(state, word);
+}

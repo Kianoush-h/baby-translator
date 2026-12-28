@@ -3,8 +3,9 @@
 // request go straight to the server, and audio never passes through fetch at all (it travels on
 // the WebSocket). Shell files are fetched network-first so an updated server is seen at once;
 // the cache is the fallback when the server is unreachable.
-const CACHE = "bt-shell-v1";
-const SHELL = ["./", "index.html", "app.js", "features.js", "worklet.js", "style.css", "favicon.svg",
+const CACHE = "bt-shell-v2";
+const SHELL = ["./", "index.html", "app.js", "dashboard.js", "features.js", "samples.js", "worklet.js", "style.css", "favicon.svg",
+  "vendor/gsap.min.js", "fonts/atkinson-400.ttf", "fonts/atkinson-700.ttf",
   "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png",
   "icons/apple-touch-icon.png"];
 const NEVER = ["/api/", "/ws", "/baby-translator.crt"];
