@@ -345,8 +345,8 @@ def negative_groups(source: np.ndarray) -> np.ndarray:
 
 
 def choose_threshold(y: np.ndarray, p: np.ndarray, source: np.ndarray, fp_max: float) -> dict:
-    """Two rules on leave-one-fold-out predictions: best F1, and best F1 with at most
-    `fp_max` false positives in every negative family (the primary rule)."""
+    """Two rules on leave-one-fold-out predictions: best F1 (the project's rule), and best F1
+    with at most `fp_max` false positives in every negative family (reported alongside)."""
     groups = negative_groups(source)
     neg = y == 0
     cands = np.unique(np.round(p, 3))
@@ -378,12 +378,14 @@ def train_variant(name: str, kind: str, train: dict, feats: Features, Cs=(0.01, 
         p = gated(p, train["level"])
         rules = choose_threshold(y, p, source, fp_max)
         cv[C] = {"auc": round(float(roc_auc_score(y, p)), 4), **rules}
-    C = max(cv, key=lambda c: (cv[c]["fp_constrained"]["f1"], cv[c]["auc"]))
+    # The project's rule from round 1: C and threshold by best F1 on the held-out tune predictions.
+    # The stricter family rule is kept as a second threshold and reported next to it.
+    C = max(cv, key=lambda c: (cv[c]["best_f1"]["f1"], cv[c]["auc"]))
     head = fit_head(x, y, C)
-    print(f"{name}: C {C} loo auc {cv[C]['auc']} threshold {cv[C]['fp_constrained']['threshold']} "
-          f"(best-F1 rule {cv[C]['best_f1']['threshold']}) rows {len(y)}")
-    return {"name": name, "kind": kind, "head": head, "C": C, "threshold": cv[C]["fp_constrained"]["threshold"],
-            "threshold_best_f1": cv[C]["best_f1"]["threshold"], "cv": cv, "n_train": int(len(y)),
+    print(f"{name}: C {C} loo auc {cv[C]['auc']} threshold {cv[C]['best_f1']['threshold']} "
+          f"(family rule {cv[C]['fp_constrained']['threshold']}) rows {len(y)}")
+    return {"name": name, "kind": kind, "head": head, "C": C, "threshold": cv[C]["best_f1"]["threshold"],
+            "threshold_family_rule": cv[C]["fp_constrained"]["threshold"], "cv": cv, "n_train": int(len(y)),
             "n_train_pos": int(y.sum()), "train_sources": dict(Counter(str(s) for s in source))}
 
 
@@ -514,10 +516,10 @@ def mix_variant(head_variant: dict, train: dict, feats: Features) -> dict:
     p = gated(mix.predict_proba(z)[:, 1], train["level"])
     rules = choose_threshold(y, p, train["source"], 0.01)
     print(f"mix: coefficients {np.round(mix.coef_[0], 3)} intercept {round(float(mix.intercept_[0]), 3)} "
-          f"threshold {rules['fp_constrained']['threshold']}")
+          f"threshold {rules['best_f1']['threshold']} (family rule {rules['fp_constrained']['threshold']})")
     return {"name": "mix_zero_shot_head", "kind": "mix", "head": mix, "zs": {"kind": "zero_shot"},
-            "head_variant": head_variant, "threshold": rules["fp_constrained"]["threshold"],
-            "threshold_best_f1": rules["best_f1"]["threshold"], "C": 1.0, "cv": rules, "n_train": int(len(y))}
+            "head_variant": head_variant, "threshold": rules["best_f1"]["threshold"],
+            "threshold_family_rule": rules["fp_constrained"]["threshold"], "C": 1.0, "cv": rules, "n_train": int(len(y))}
 
 
 def report(args: argparse.Namespace) -> None:
@@ -527,8 +529,8 @@ def report(args: argparse.Namespace) -> None:
     for name, v in variants.items():
         rec = evaluate(v, sets, feats, v["threshold"])
         rec["ships"] = ships(rec)
-        if "threshold_best_f1" in v:
-            rec["at_best_f1_threshold"] = evaluate(v, sets, feats, v["threshold_best_f1"])
+        if "threshold_family_rule" in v:
+            rec["at_family_rule_threshold"] = evaluate(v, sets, feats, v["threshold_family_rule"])
         if v["kind"].startswith("zero_shot"):
             rec["at_0.3"] = evaluate(v, sets, feats, 0.3)
         for k in ("C", "n_train", "n_train_pos", "cv", "train_sources"):
