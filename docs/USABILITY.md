@@ -160,3 +160,122 @@ horizontal overflow, the checkbox row is a 44 px label, the link button is
 | Wake lock on | On. The screen stays on while listening; it uses more battery, so keep the phone plugged in overnight. |
 | Wake lock refused or missing | On, but the phone refused it (low power mode?). The screen may still lock. / Not available in this browser… |
 | Token forgotten | Access token forgotten. Open the page again with the link that contains #token=… to connect. |
+
+## Redesign
+
+28 December 2026, branch round2/merge, issue #43. The owner found the page
+plain: text, boxes and checkboxes. The page was rebuilt as a dashboard over
+the same element ids, so app.js's protocol handling and features.js keep
+working; measured live at 390 x 844 and 1280 x 800, light and dark, with the
+CLAP detector and the test-sound samples driving the gauges.
+
+### What changed
+
+| Area | Before | After |
+| --- | --- | --- |
+| Header | Title, subtitle, Start and Stop in a row; the status as a sentence | Title with the app mark, a status pill (Off, Asking, Connecting, Listening, Reconnecting, Problem) with a dot whose shape changes with the state, Start and Stop beside it on wide screens and in the bottom bar on phones; the full sentence stays under the header |
+| Listening | Nothing between the status and the cards | A level meter of the last 30 seconds (one bar per second, sliding in), the current dBFS as text, the quiet threshold as dashed lines and a sentence saying whether sound reaches the microphone |
+| Crying | A word and a sentence | A ring that fills with the cry probability, the verdict and the percentage in its centre, the ring colour by state (teal for sound, green, amber or red by mood while crying) and a pulse around it only while a cry is being detected |
+| Cry intensity | A number and a thin bar | A three-quarter arc from 0 to 100 with the number in the centre, the hint "Not a measure of pain" kept |
+| Mood | A word | The word plus a three-segment scale (round, square and diamond marks under Calm, Fussy and Distressed) with a marker that slides to the segment |
+| Best guess | A word, a sentence and the scores in the Details table | Six horizontal bars with percentages, the server's own guess in bold teal, the learning line and the expected accuracy under them; the Details table keeps the text scores |
+| Last 30 seconds | Two thin lines | A filled area for cry probability and a dashed line for intensity (different styles, not only colours), gridlines at 25, 50 and 75 percent, a legend with the two styles and a sentence with the current and highest values |
+| Today | A sentence and a list | Three tiles (cries, minutes, average intensity) that count up, the sentence, the episodes as a timeline with a dot per cry, the peak as a small bar next to its number, a tick before a confirmed answer, the CSV button |
+| About your baby | Four number inputs and two checkboxes | Age as a stepper (minus, the number, plus) on the same input; the four moment tiles show "2.5 h ago", "awake 40 min" or "asleep now"; Asleep and Teething as switches; the three hour inputs under "Set the hours by hand" |
+| Alerts, Phone | Checkboxes | Switches: the native checkbox is kept for the keyboard and screen readers, the drawn track is 48 x 28 px inside a 44 px label row, a tick appears on the track when on |
+| Test sounds | None | "Try it without a baby": each sample with Play (through the speakers) and Send (through the frame path), its kind and its credit; a progress line and bar above the list while a sample is being sent, with a Stop button |
+| Details | A table on the page | The same table inside a closed disclosure |
+| Type | System font, hints at 14.4 px | Atkinson Hyperlegible, self-hosted; nothing under 16 px |
+| Motion | A CSS transition on the intensity bar | GSAP: counting numbers, arcs over 400 ms, the marker over 350 ms, bars by scaleX, the confirmation panel fading in and rising, episode rows entering 40 ms apart; durations are 0 under prefers-reduced-motion (gsap.matchMedia), and the page behaves the same when the GSAP file does not load |
+
+### Id and event contract
+
+Every id in the old page is in the new one with the same input type: start,
+stop, status, announce, explain, crying, cry-hint, card-cry, stress,
+stress-bar (now the arc path; its stroke-dashoffset is the value), stress-hint,
+mood, need, need-hint, context-known, learning, today, today-summary,
+episodes, export, moments-status, the four `data-moment` buttons, age_months,
+hours_since_feed, hours_awake, hours_since_diaper, asleep,
+teething_or_vaccine, alerts, alert_enabled, alert_sound, alert-status, phone,
+keep_awake, wake-status, token-line, forget-token, feedback, feedback-title,
+feedback-episode, feedback-status, the `data-answer` buttons, chart, level,
+pitch, dist, rate. The `bt:message` and `bt:stopped` events are unchanged.
+features.js is unchanged: the peak bar and the row entrance are added by a
+MutationObserver on the list it builds, and the confirmation panel's reveal by
+an observer on its `hidden` attribute. New ids: status-pill, status-word,
+level-meter, level-now, level-hint, cry-arc, cry-pct, mood-marker, need-bars,
+chart-summary, stat-count, stat-minutes, stat-avg, samples, sample-list,
+sample-run, sample-status, sample-progress, sample-stop, sample-note.
+
+### Measurements
+
+| Viewport | Horizontal overflow | Text under 16 px | Targets under 44 px | Start button |
+| --- | --- | --- | --- | --- |
+| 390 x 844, light and dark, idle and crying | none | none | none (the hidden checkboxes sit inside 44 px switch labels) | 233 x 52 px, 12 px above the bottom edge |
+| 1280 x 800, light and dark | none | none | none | 172 x 45 px in the header; two columns, 660 and 472 px |
+
+Contrast, computed from the CSS variables (page #ECFEFF, card #FFFFFF, tile
+#E8F1F6 in light; page #0B1D24, card #122A33, tile #183641 in dark):
+
+| Pair | Light: page / card / tile | Dark: page / card / tile |
+| --- | --- | --- |
+| Text (--fg) | 8.76 / 9.11 / 7.96 (#164E63) | 15.27 / 13.21 / 11.30 (#E3F4F8) |
+| Secondary text (--fg-2) | 5.41 / 5.63 / 4.92 (#3B6E80) | 9.83 / 8.51 / 7.27 (#A7C9D4) |
+| Primary text, links, buttons (--primary-text) | 5.15 / 5.36 / 4.68 (#0E7490) | 9.84 / 8.51 / 7.28 (#5CD3EA) |
+| Calm text (--accent-text) | 5.27 / 5.48 / 4.79 (#047857) | 11.44 / 9.90 / 8.46 (#5EEAB4) |
+| Fussy text (--amber-text) | 6.82 / 7.09 / 6.19 (#92400E) | 11.98 / 10.37 / 8.87 (#FCD34D) |
+| Distressed text (--red-text) | 6.22 / 6.47 / 5.65 (#B91C1C) | 9.10 / 7.88 / 6.73 (#FCA5A5) |
+| Button text on the Start fill | 5.36 (#FFFFFF on #0E7490) | 5.96 (#06303B on #22B8D6) |
+| Ring and bar colour (--primary), non-text 3:1 | 3.54 / 3.68 / 3.22 (#0891B2) | 7.32 / 6.33 / 5.41 (#22B8D6) |
+| Calm segment (--accent), non-text 3:1 | 3.62 / 3.77 / 3.29 (#059669) | 8.99 / 7.78 / 6.65 (#34D399) |
+| Fussy segment (--amber), non-text 3:1 | 4.83 / 5.03 / 4.39 (#B45309) | 10.35 / 8.96 / 7.66 (#FBBF24) |
+| Distressed ring (--red), non-text 3:1 | 4.64 / 4.83 / 4.22 (#DC2626) | 6.25 / 5.40 / 4.62 (#F87171) |
+| Focus ring (--ring), non-text 3:1 | 3.54 / 3.68 / 3.22 (#0891B2) | 11.92 / 10.31 / 8.82 (#67E8F9) |
+
+The design system's primary #0891B2 is 3.68:1 against white, so it is used
+for rings, bars, dots and the focus ring (non-text, 3:1) and the darker
+#0E7490 carries text and the Start fill; the given amber #D97706 was 2.78:1
+next to the tile colour, so the light segment is #B45309. Status colours are
+never the only cue: Calm, Fussy and Distressed are words with round, square
+and diamond marks, the ring says Yes or No with the percentage, and the
+confirmed row has a tick.
+
+### Screen readers and motion
+
+The only live region written while listening is the Crying verdict
+(`#announce`, on change). The status line keeps `role="status"` because it
+changes on connection events only, never per second. The chart has a sentence
+under it with the current and highest values; the sound-level meter has a
+sentence saying whether sound reaches the microphone. With
+prefers-reduced-motion every tween has duration 0 and the pulse is a still
+ring; the counting numbers, arcs and bars jump to their values.
+
+### Checked live
+
+The whole path without a microphone: "Send" on a cry sample opened the
+connection (pill Connecting, then Listening with "Listening to the sample,
+not the microphone"), the ring reached Yes at 90 percent with the pulse
+running, intensity 52, mood Fussy with the marker at the middle segment, the
+bars at their scores; after the quiet seconds the question "The cry at
+09:43 AM, 8 s." appeared, the timeline row carried peak 57 as a bar, the
+tiles read 1 cry, 0.1 min, 57; a non-cry sample (clock ticking) stayed on
+No, and the run ended with the pill back to Off. The same run with the GSAP
+file blocked, and under prefers-reduced-motion, gave the same values. While
+a sample is being sent the microphone's frames are held back: with both
+going out, each second carried a silent room frame as well, and the cry
+probability stayed near 45 percent.
+
+### Screenshots
+
+| File | Shows |
+| --- | --- |
+| [phone-light-crying.png](screenshots/phone-light-crying.png) | 390 px, light, a cry sample being sent: pill Listening, level meter, ring at Yes with the pulse, intensity arc |
+| [phone-dark-crying.png](screenshots/phone-dark-crying.png) | 390 px, dark, the same moment |
+| [laptop-light-after-cry.png](screenshots/laptop-light-after-cry.png) | 1280 px, light, two columns after the cry ended: the level meter gone quiet, the ring back to No, the intensity arc at 45, the mood scale at Fussy, the stat tiles and the timeline with the peak bars; the question about the cry sits under the mood card, below the fold at 800 px |
+| [laptop-dark-after-cry.png](screenshots/laptop-dark-after-cry.png) | 1280 px, dark, the same moment |
+
+### Left for the next round
+
+- Play through the speakers was not checked in emulation (headless Chromium has no sound output); the frame path was.
+- The mood marker sits at the centre of its segment; a finer position would need an arousal value the server does not send.
+- The old screenshots above this section show the previous page.
