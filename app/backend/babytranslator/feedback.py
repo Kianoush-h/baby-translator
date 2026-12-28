@@ -23,7 +23,8 @@ class FeedbackStore:
         self.root = Path(root)
 
     def save(self, answer: str, context: Context, model_dist: dict[str, float],
-             audio: np.ndarray | None, sr: int, embedding: np.ndarray | None = None) -> dict:
+             audio: np.ndarray | None, sr: int, embedding: np.ndarray | None = None,
+             episode_id: str | None = None) -> dict:
         if answer not in REASONS and answer != "unknown":
             raise ValueError(f"unknown answer {answer!r}")
         self.root.mkdir(parents=True, exist_ok=True)
@@ -33,6 +34,7 @@ class FeedbackStore:
             "model_dist": model_dist, "audio": None,
             "context_features": [float(v) for v in context.features()],
             "embedding": [float(v) for v in embedding] if embedding is not None else None,
+            "episode_id": episode_id,
         }
         if audio is not None and audio.size:
             wav = self.root / f"{stamp}-{answer}.wav"

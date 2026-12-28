@@ -29,6 +29,9 @@ Browser (app/frontend)                      Server (app/backend)
 | --- | --- | --- |
 | client → server | binary | little-endian float32 PCM, mono, 16 kHz, about one second |
 | client → server | text `reset` | clears the 30 s history for the connection |
+| client → server | text `context <json>` | the parent's context (`context.py` fields) |
+| client → server | text `feedback <reason> [episode_id]` | what the baby wanted; with an episode id the record carries that cry's context, distribution and clip |
+| server → client | JSON `feedback` | `saved` or `rejected`; when saved also `count`, `learning`, `episode_id`, `episodes`, `summary` |
 | server → client | JSON | `t`, `crying`, `cry_prob`, `need`, `need_conf`, `need_dist`, `mood`, `stress`, `level_db`, `f0_hz`, `context_known`, `learning`, `episode` (open cry: `id`, `seconds`, or null) |
 | server → client | JSON `episodes` | Sent when a cry episode closes: `episodes` (today, newest first), `closed` (the episode), `summary` (`count`, `crying_minutes`, `avg_stress`) |
 
@@ -64,4 +67,7 @@ the server and the client do not change.
 ## Privacy
 
 Audio is processed window by window in memory and never written to disk. The
-server keeps only the per-connection 30 s feature history.
+server keeps the per-connection 30 s feature history, the last 5 s of audio,
+and the last 5 s of the most recent cry episode for up to 150 s so that a
+confirmation given after the cry stores the cry and not the silence after it.
+Only a confirmation writes audio, one clip per answer.

@@ -6,8 +6,10 @@ Protocol
 - The server answers each frame with one JSON object (see pipeline.Analysis).
 - A text frame "reset" clears the history for that connection.
 - A text frame "context <json>" sets the parent context (see context.Context).
-- A text frame "feedback <reason>" stores what the baby actually wanted, with
-  the context, the last distribution and the last few seconds of audio.
+- A text frame "feedback <reason> [episode_id]" stores what the baby actually
+  wanted. With an episode id the record carries that episode's context, its
+  mean distribution and the last seconds of that cry (held in memory for the
+  parent's answer); without one, the connection's current values are used.
 - Each analysis carries "episode": the open cry episode (id, seconds) or null.
   When an episode closes the server sends {"episodes": [...], "closed": {...},
   "summary": {...}}; GET /api/episodes returns the same for today and
@@ -25,6 +27,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
+from .context import Context
 from .detectors import make_detector
 from .episodes import EpisodeStore, EpisodeTracker
 from .feedback import FeedbackStore
@@ -70,6 +73,24 @@ def episodes_message(closed) -> dict:
     return {"episodes": EPISODES.today(), "closed": closed.to_dict(), "summary": EPISODES.summary()}
 
 
+def confirmation_source(episode_id: str | None, tracker: EpisodeTracker, pipeline: Pipeline,
+                        last_dist: dict) -> tuple:
+    """(context, distribution, audio, embedding) a confirmation is stored with.
+
+    For an episode the cry itself is used, not the silence after it. If the
+    clip has already been dropped the answer is kept without audio.
+    """
+    if episode_id is None:
+        return pipeline.context, last_dist, pipeline.recent_audio(), pipeline.last_embedding()
+    clip = tracker.clip(episode_id)
+    if clip is not None:
+        return clip.context, clip.need_dist, clip.audio, clip.embedding
+    episode = EPISODES.get(episode_id)
+    if episode is not None:
+        return Context.from_dict(episode.context), episode.need_dist, None, None
+    return pipeline.context, last_dist, None, None
+
+
 @app.websocket("/ws")
 async def analyse(ws: WebSocket) -> None:
     await ws.accept()
@@ -92,12 +113,17 @@ async def analyse(ws: WebSocket) -> None:
                     except json.JSONDecodeError:
                         pass
                 elif text.startswith("feedback "):
+                    answer, _, episode_id = text[9:].strip().partition(" ")
+                    episode_id = episode_id.strip() or None
                     try:
-                        FEEDBACK.save(text[9:].strip(), pipeline.context, last_dist,
-                                      pipeline.recent_audio(), SAMPLE_RATE, pipeline.last_embedding())
+                        ctx, dist, clip_audio, emb = confirmation_source(episode_id, tracker, pipeline, last_dist)
+                        FEEDBACK.save(answer, ctx, dist, clip_audio, SAMPLE_RATE, emb, episode_id=episode_id)
+                        if episode_id:
+                            EPISODES.confirm(episode_id, answer)
                         REASONS.refresh()
                         await ws.send_json({"feedback": "saved", "count": FEEDBACK.count(),
-                                            "learning": REASONS.status()})
+                                            "learning": REASONS.status(), "episode_id": episode_id,
+                                            "episodes": EPISODES.today(), "summary": EPISODES.summary()})
                     except ValueError:
                         await ws.send_json({"feedback": "rejected"})
                 continue

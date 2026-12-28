@@ -277,4 +277,36 @@
   });
 
   renderAlerts();
+
+  // ---- confirmation flow: the question is about the cry that just ended -----
+  const PANEL_TTL_MS = 120000;
+  const panel = el("feedback");
+  let panelTimer = null;
+
+  function hidePanel() {
+    clearTimeout(panelTimer);
+    panelTimer = null;
+    panel.hidden = true;
+    el("feedback-episode").textContent = "";
+    if (typeof feedbackEpisode !== "undefined") feedbackEpisode = null;
+  }
+
+  function askAbout(episode) {
+    clearTimeout(panelTimer);
+    if (typeof feedbackEpisode !== "undefined") feedbackEpisode = episode.id;
+    el("feedback-episode").textContent = `The cry at ${timeOf(episode.start)}, ${duration(episode.duration_s)}.`;
+    el("feedback-status").textContent = "";
+    panel.hidden = false;
+    panelTimer = setTimeout(hidePanel, PANEL_TTL_MS);
+  }
+
+  document.addEventListener("bt:message", (event) => {
+    const d = event.detail;
+    if (d.closed) askAbout(d.closed);
+    if (d.feedback === "saved") {
+      if (d.episodes) renderToday(d.episodes, d.summary);
+      clearTimeout(panelTimer);
+      panelTimer = setTimeout(hidePanel, 1500);     // leaves time to read "Saved"
+    }
+  });
 })();

@@ -14,6 +14,7 @@ const ui = {
 };
 const CONTEXT_FIELDS = ["age_months", "hours_since_feed", "hours_awake", "hours_since_diaper"];
 let feedbackCount = 0;
+let feedbackEpisode = null;   // set by features.js: the episode the answer is about
 
 let audioContext, stream, socket, workletNode;
 const history = [];
@@ -42,7 +43,7 @@ function sendContext() {
 
 function sendFeedback(answer) {
   if (!socket || socket.readyState !== WebSocket.OPEN) return;
-  socket.send("feedback " + answer);
+  socket.send("feedback " + answer + (feedbackEpisode ? " " + feedbackEpisode : ""));
   ui.feedbackStatus.textContent = "Saving…";
 }
 
@@ -128,7 +129,6 @@ function render(a) {
   }
   ui.contextKnown.textContent = (a.context_known || []).join(" · ");
   ui.learning.textContent = learningText(a.learning);
-  if (a.crying) ui.feedback.hidden = false;
   ui.mood.textContent = label(a.mood);
   ui.stress.textContent = a.stress;
   ui.stressBar.style.width = `${a.stress}%`;
