@@ -22,11 +22,22 @@ body {
 }
 
 .app { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+/* Phones: the Start/Stop bar is fixed at the bottom, within thumb reach, so the page needs room under its last section. */
+@media (max-width: 699px) { .app { padding-bottom: calc(128px + env(safe-area-inset-bottom, 0px)); } }
 
 .top h1 { margin: 0 0 4px; font-size: 1.75rem; }
 .sub { margin: 0 0 20px; color: var(--muted); }
 
-.controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+.controls { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "status status" "start stop"; align-items: center; gap: 8px 12px; margin-bottom: 20px; }
+.controls #start { grid-area: start; }
+.controls #stop { grid-area: stop; min-width: 96px; }
+.controls .status { grid-area: status; }
+@media (max-width: 699px) {
+  .controls { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; margin: 0;
+    padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--card); border-top: 1px solid var(--line); }
+  .controls button { min-height: 52px; font-size: 1.05rem; }
+}
+@media (min-width: 700px) { .controls { grid-template-columns: auto auto 1fr; grid-template-areas: "start stop status"; } }
 button {
   font: inherit;
   padding: 10px 18px;
@@ -41,7 +52,9 @@ button:disabled { opacity: 0.45; cursor: default; }
 button:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
 .status { color: var(--muted); }
 
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 24px; }
+/* Two columns on phones (Crying and Stress in the first row), four on wide screens. */
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 24px; }
+@media (min-width: 700px) { .cards { grid-template-columns: repeat(4, 1fr); } }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
 .card h2 { margin: 0 0 6px; font-size: 0.95rem; color: var(--muted); font-weight: 600; }
 .value { margin: 0; font-size: 1.75rem; font-weight: 700; }
@@ -70,9 +83,10 @@ td { padding: 6px 0; font-variant-numeric: tabular-nums; }
 
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 16px; margin-top: 8px; }
 .fields label { display: flex; align-items: center; gap: 8px; font-size: 0.95rem; }
-.fields input[type="number"] { width: 72px; min-height: 40px; padding: 6px 8px; font: inherit; border: 1px solid var(--line); border-radius: 6px; }
+.fields label { min-height: 44px; }
+.fields input[type="number"] { width: 84px; min-height: 44px; padding: 6px 10px; font: inherit; font-size: 1.05rem; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
 .fields .check { gap: 10px; }
-.fields input[type="checkbox"] { width: 20px; height: 20px; }
+.fields input[type="checkbox"] { width: 24px; height: 24px; margin: 0; accent-color: var(--accent); }
 .choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .choices button { background: var(--card); color: var(--accent); }
 .choices button.secondary { border-color: var(--line); color: var(--muted); }
