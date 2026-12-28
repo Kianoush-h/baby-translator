@@ -14,6 +14,17 @@
   const progress = el("sample-progress");
   const progressFill = progress ? progress.querySelector(".progress-fill") : null;
   const stopButton = el("sample-stop");
+  // The compact bar in the dock (phones only): the sheet folds into it while a sample is sent.
+  const dock = el("dock");
+  const dockBar = el("dock-sample");
+  const dockText = el("dock-sample-text");
+  const dockProgress = el("dock-sample-progress");
+  const dockFill = dockProgress ? dockProgress.querySelector(".progress-fill") : null;
+  const dockOpen = el("dock-sample-open");
+  const dockStop = el("dock-sample-stop");
+  const laptop = window.matchMedia ? matchMedia("(min-width: 960px)") : { matches: false, addEventListener() {} };
+  const phone = () => !laptop.matches;
+  let folded = false;               // the sheet was closed for the bar and comes back when the run ends
   const headers = typeof AUTH_HEADERS !== "undefined" ? AUTH_HEADERS : {};
   const RATE = 16000;
   const LOOP_S = 8;                 // seconds of sound sent
@@ -24,6 +35,12 @@
 
   let run = null;                   // the sample being sent: { timer, cancelled }
   let player = null;                // the Audio element playing through the speakers
+  const playBox = el("sample-play");
+  const playStatus = el("sample-play-status");
+  const playProgress = el("sample-play-progress");
+  const playFill = playProgress ? playProgress.querySelector(".progress-fill") : null;
+  const playError = el("sample-play-error");
+  let playTimer = null;
 
   async function load() {
     try {
@@ -71,21 +88,68 @@
     }));
   }
 
-  // Through the speakers: the microphone, if it is on, hears it like any sound in the room.
+  // Through the speakers: the microphone, if it is on, hears it like any sound in the room. The state
+  // is shown in words and a bar, since speaker output cannot be checked without a device
+  // (docs/PHONE-TEST.md): playing, played, or why it did not play (an autoplay block, no output).
   async function playAloud(sample, control) {
+    stopAloud();
+    const seconds = Number(sample.seconds) || 3;
+    let a = null;
     try {
-      if (player) { player.pause(); player = null; }
       const res = await fetch(sample.url, { headers });
       if (!res.ok) throw new Error(String(res.status));
       const url = URL.createObjectURL(await res.blob());
-      player = new Audio(url);
-      player.onended = () => { URL.revokeObjectURL(url); control.classList.remove("done"); };
+      a = new Audio(url);
+      player = a;
+      const secs = () => Math.round((isFinite(a.duration) && a.duration) || seconds);
+      showPlay(`Playing ${sample.label} through the speakers, ${secs()} s`, 0);
+      a.ontimeupdate = () => { if (player === a && a.duration) setPlay(Math.min(100, Math.round((a.currentTime / a.duration) * 100))); };
+      a.onended = () => {
+        URL.revokeObjectURL(url);
+        control.classList.remove("done");
+        if (player !== a) return;
+        player = null;
+        showPlay(`Played ${sample.label}, ${secs()} s. With listening on, the ring should have moved.`, 100);
+        playTimer = setTimeout(hidePlay, 3000);
+      };
+      a.onerror = () => { if (player === a) failPlay(control, "Could not play the sample. Check the sound output and try again."); };
       control.classList.add("done");
-      await player.play();
+      await a.play();
+      if (player === a) playStatus.textContent = `Playing ${sample.label} through the speakers, ${secs()} s`;
     } catch (err) {
-      note.textContent = "Could not play the sample. Check the sound output and try again.";
-      control.classList.remove("done");
+      const blocked = err && (err.name === "NotAllowedError" || err.name === "AbortError");
+      failPlay(control, blocked ? "The browser blocked the sound. Tap Play again; if it stays silent, check that the phone is not muted." : "Could not play the sample. Check the sound output and try again.");
     }
+  }
+
+  function stopAloud() {
+    if (player) { player.pause(); player = null; }
+    clearTimeout(playTimer);
+    hidePlay();
+  }
+  function showPlay(text, pct) {
+    if (!playBox) return;
+    if (playError) playError.hidden = true;
+    playBox.hidden = false;
+    playStatus.textContent = text;
+    setPlay(pct);
+  }
+  function setPlay(pct) {
+    if (!playProgress) return;
+    playProgress.setAttribute("aria-valuenow", String(pct));
+    fill(playFill, pct);
+  }
+  function hidePlay() {
+    if (!playBox) return;
+    playBox.hidden = true;
+    if (playFill) { if (G) G.killTweensOf(playFill); playFill.style.transform = "scaleX(0)"; }
+  }
+  function failPlay(control, text) {
+    control.classList.remove("done");
+    player = null;
+    hidePlay();
+    if (playError) { playError.textContent = text; playError.hidden = false; }
+    else note.textContent = text;
   }
 
   // Through the app: decode, resample to 16 kHz, loop, then one frame per second.
@@ -94,6 +158,7 @@
     const mine = { cancelled: false, timer: null };
     run = mine;
     showRun(`Loading ${sample.label}…`, 0);
+    fold();
     let frames;
     try {
       frames = await prepare(sample);
@@ -118,14 +183,15 @@
     const step = () => {
       if (mine.cancelled) return;
       if (i >= total) {
-        showRun(sample.kind === "cry" ? "Sent. The cry has ended; the question about it appears when the server closes the episode." : "Sent. The app should have stayed on No.", 100);
-        mine.timer = setTimeout(() => { if (run === mine) { feed.end(); run = null; hideRun(); } }, 2500);
+        showRun(sample.kind === "cry" ? "Sent. The cry has ended; the question about it appears when the server closes the episode." : "Sent. The app should have stayed on No.", 100, "Sent");
+        mine.timer = setTimeout(() => { if (run === mine) { run = null; hideRun(); feed.end(); unfold(); } }, 2500);
         return;
       }
       feed.push(frames[i]);
       i += 1;
       const sounding = i <= LOOP_S;
-      showRun(sounding ? `Sending ${sample.label}: second ${i} of ${LOOP_S}` : `Quiet after the sound: ${i - LOOP_S} of ${quiet} s`, Math.round((i / total) * 100));
+      showRun(sounding ? `Sending ${sample.label}: second ${i} of ${LOOP_S}` : `Quiet after the sound: ${i - LOOP_S} of ${quiet} s`, Math.round((i / total) * 100),
+        sounding ? `${sample.label}: ${i} of ${LOOP_S} s` : `Quiet: ${i - LOOP_S} of ${quiet} s`);
       mine.timer = setTimeout(step, 1000);
     };
     step();
@@ -187,19 +253,56 @@
     });
   }
 
-  function showRun(text, pct) {
+  function fill(node, pct) {
+    if (!node) return;
+    if (G && !reduced) G.to(node, { scaleX: pct / 100, duration: 0.3, ease: "power2.out", overwrite: "auto" });
+    else node.style.transform = `scaleX(${pct / 100})`;
+  }
+
+  function showRun(text, pct, short) {
     runBox.hidden = false;
     runStatus.textContent = text;
     progress.setAttribute("aria-valuenow", String(pct));
-    if (progressFill) {
-      if (G && !reduced) G.to(progressFill, { scaleX: pct / 100, duration: 0.3, ease: "power2.out", overwrite: "auto" });
-      else progressFill.style.transform = `scaleX(${pct / 100})`;
-    }
+    fill(progressFill, pct);
+    if (dockText) dockText.textContent = short || text;
+    if (dockProgress) dockProgress.setAttribute("aria-valuenow", String(pct));
+    fill(dockFill, pct);
+    syncBar();
   }
 
   function hideRun() {
     runBox.hidden = true;
     if (progressFill) { if (G) G.killTweensOf(progressFill); progressFill.style.transform = "scaleX(0)"; }
+    if (dockFill) { if (G) G.killTweensOf(dockFill); dockFill.style.transform = "scaleX(0)"; }
+    syncBar();
+  }
+
+  // The bar shows while a sample is sent on a phone and the samples sheet is not open.
+  function syncBar() {
+    if (!dockBar || !dock) return;
+    const samplesOpen = window.nav && window.nav.sheet() === "sheet-samples";
+    const show = !!run && phone() && !samplesOpen;
+    dockBar.hidden = !show;
+    dock.classList.toggle("sampling", show);
+    document.body.classList.toggle("sampling", show);
+  }
+
+  // On phones the sheet closes when a sample starts so the dials can be watched; it comes back when
+  // the run ends by itself, unless another sheet (the question) has taken its place.
+  function fold() {
+    folded = false;
+    if (!phone() || !window.nav || window.nav.sheet() !== "sheet-samples") return;
+    folded = true;
+    window.nav.closeSheet();
+    if (window.nav.current() !== "live") window.nav.go("live");
+    const hero = el("hero");
+    if (hero) hero.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
+    syncBar();
+  }
+  function unfold() {
+    const again = folded;
+    folded = false;
+    if (again && window.nav && !window.nav.sheet()) window.nav.openSheet("sheet-samples");
   }
 
   function cancelRun() {
@@ -207,14 +310,20 @@
     run.cancelled = true;
     clearTimeout(run.timer);
     run = null;
+    folded = false;
     hideRun();
   }
 
-  stopButton.addEventListener("click", () => {
+  const stopRun = () => {
     const feed = window.btFeed;
     cancelRun();
     if (feed) feed.end("Sample stopped. Press Start to listen with the microphone.");
-  });
+  };
+  stopButton.addEventListener("click", stopRun);
+  if (dockStop) dockStop.addEventListener("click", stopRun);
+  if (dockOpen) dockOpen.addEventListener("click", () => { if (window.nav) window.nav.openSheet("sheet-samples"); });
+  document.addEventListener("bt:sheet", syncBar);
+  laptop.addEventListener("change", syncBar);
   // Stop in the header, or anything else that stops listening, ends the run too; Start with the
   // microphone takes over the connection from the sample.
   document.addEventListener("bt:stopped", cancelRun);

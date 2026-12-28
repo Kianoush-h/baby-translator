@@ -287,6 +287,7 @@ section h2, article h2, .details summary, .card h2 { margin: 0 0 var(--space-2);
 .sample-run { margin-top: 10px; display: grid; gap: var(--space-2); }
 .progress { height: 10px; border-radius: 5px; background: var(--muted); overflow: hidden; }
 .progress-fill { display: block; height: 100%; width: 100%; background: var(--primary); transform: scaleX(0); transform-origin: left center; }
+.sample-error { margin-top: 10px; color: var(--red-text); font-weight: 700; }
 
 /* ---- quick actions: Fed, Slept, Woke, Diaper as tiles with the "ago" line -------------------------- */
 .moments { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); margin: 10px 0 var(--space-1); }

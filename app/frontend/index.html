@@ -76,6 +76,12 @@
           <button id="start" class="primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span>Start listening</span></button>
           <button id="stop" class="secondary" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-stop"/></svg><span>Stop</span></button>
         </div>
+        <!-- On phones samples.js folds the samples sheet into this bar while a sample is sent, so the dials
+             stay in view; tapping the bar brings the sheet back, Stop ends the sample. -->
+        <div class="dock-sample" id="dock-sample" hidden>
+          <button type="button" class="dock-sample-open" id="dock-sample-open" aria-describedby="dock-sample-text"><span class="t" id="dock-sample-text">Sending a sample</span><span class="progress" id="dock-sample-progress" role="progressbar" aria-labelledby="dock-sample-text" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="progress-fill"></span></span><span class="visually-hidden">, open the samples</span></button>
+          <button type="button" class="secondary" id="dock-sample-stop"><svg class="icon" aria-hidden="true"><use href="#i-stop"/></svg><span>Stop</span></button>
+        </div>
       </div>
 
       <!-- nav.js parks the status sentence here on laptops -->
@@ -448,6 +454,12 @@
             <div class="progress" role="progressbar" aria-labelledby="sample-status" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="sample-progress"><span class="progress-fill"></span></div>
             <button type="button" class="secondary" id="sample-stop"><svg class="icon" aria-hidden="true"><use href="#i-stop"/></svg>Stop the sample</button>
           </div>
+          <!-- Speaker playback: what is playing and for how long, or why it did not play (samples.js) -->
+          <div class="sample-run" id="sample-play" hidden>
+            <p class="hint" id="sample-play-status"></p>
+            <div class="progress" role="progressbar" aria-labelledby="sample-play-status" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="sample-play-progress"><span class="progress-fill"></span></div>
+          </div>
+          <p class="hint sample-error" id="sample-play-error" role="alert" hidden></p>
           <ul class="sample-list" id="sample-list"></ul>
           <p class="hint" id="sample-note">Loading the samples…</p>
         </section>
