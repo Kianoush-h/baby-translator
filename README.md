@@ -21,6 +21,7 @@ Phase 1, research, with a first runnable skeleton of the app. Progress is tracke
 
 Everything runs on the parent's own device or a server they control. Audio is
 analysed live and is not stored unless the parent chooses to save a clip.
+What the parent can do on the screen is listed in [docs/FEATURES.md](docs/FEATURES.md).
 
 ## Repository layout
 
