@@ -83,8 +83,11 @@ def detector_status() -> dict:
     """Readiness of the shared detector; heuristic detectors are always ready."""
     ready = getattr(DETECTOR, "ready", True)
     error = getattr(DETECTOR, "error", None)
+    weights = getattr(DETECTOR, "weights", None)
+    head = getattr(weights, "head", None)
     return {"detector": type(DETECTOR).__name__, "detector_ready": bool(ready),
-            "detector_error": error, "threads": torch_threads()}
+            "detector_error": error, "threads": torch_threads(),
+            "detector_head": {"threshold": head[1]} if head else None}
 
 
 def _preload() -> None:

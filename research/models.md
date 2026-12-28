@@ -52,7 +52,7 @@ worth doing.
 
 | Stage | Choice | Why |
 | --- | --- | --- |
-| Cry detector | CLAP zero-shot on a rolling window, threshold 0.5, silence gate, prompts for cats, laughter and adult voices | Best AUC, 0.3 s on CPU; AUC 0.99 on hoyyu1 household negatives after the prompt change, see [detection-eval.md](detection-eval.md) |
+| Cry detector | CLAP on a rolling window with a logistic head on [embedding, zero-shot cry mass] trained on hoyyu1, FSD50K animal and outdoor negatives and band-limited copies; threshold 0.57, silence gate; zero-shot prompts for cats, laughter and adult voices remain the fallback | Best AUC, 0.3 s on CPU; AUC 0.99 on hoyyu1 household negatives, 8 kHz phone recall 0.871 with 0.1 percent false alarms on ESC-50, see [detection-eval.md](detection-eval.md) |
 | Cry reason | Our own head on frozen embeddings, trained on EnesBabyCries1 with context features | Public weights do not generalise; the big corpus is the only way to a real number |
 | Stress and mood | Acoustic arousal index: pitch median and range, voiced share, loudness and its variability, burst rate; CLAP prompts for fussing, crying, screaming | No labelled arousal data at scale; prosody alone does not separate reasons |
 

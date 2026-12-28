@@ -43,7 +43,7 @@ Browser (app/frontend)                      Server (app/backend)
 
 | Method and path | Returns |
 | --- | --- |
-| `GET /api/health` | Version, sample rate, detector class and readiness, learning status (`confirmations`, `needed`, `personal`, `population`, `method`, `expected` with `accuracy`, `low`, `high`, `chance`, `at`) |
+| `GET /api/health` | Version, sample rate, detector class and readiness, `detector_head` (its threshold, or null when zero-shot), learning status (`confirmations`, `needed`, `personal`, `population`, `method`, `expected` with `accuracy`, `low`, `high`, `chance`, `at`) |
 | `GET /api/access` | 200 when the calling page may connect (same origin and, if set, the token); see docs/PRIVACY.md |
 | `GET /baby-translator.crt` | The server's own TLS certificate when started with `--https` (public, inline, `application/x-x509-ca-cert`); 404 otherwise |
 | `GET /api/episodes` | Today's cry episodes for this server process, newest first, with the daily summary |

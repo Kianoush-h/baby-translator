@@ -1,10 +1,13 @@
 """Cry detectors.
 
 ClapDetector scores a rolling window of recent audio with the CLAP model
-(laion/clap-htsat-unfused) zero-shot: the probability that the window sounds
-like a crying baby rather than any of the other prompts. On hoyyu1 household
-negatives it reaches AUC 0.99 (research/detection-eval.md) at 0.3 s per 5 s
-clip on CPU.
+(laion/clap-htsat-unfused): zero-shot, the probability that the window sounds
+like a crying baby rather than any of the other prompts; with the shipped
+head (models/detector, built by scripts/detector_round2.py), a logistic
+layer on the same embedding plus that zero-shot mass, trained with
+band-limited copies and FSD50K animal and outdoor negatives so 8 kHz phone
+recordings are heard too. On hoyyu1 household negatives it reaches AUC 0.99
+(research/detection-eval.md) at 0.3 s per 5 s clip on CPU.
 
 The weights are shared by every connection and loaded once (at server start,
 or on first use); the rolling buffer is per connection, so `fresh()` gives a
@@ -67,10 +70,11 @@ SILENCE_DB = -55.0
 # Windows above the gate can be scaled to this RMS level before CLAP so quiet
 # phone recordings are heard like close ones; None leaves the level alone.
 TARGET_DB: float | None = None
-# Optional supervised head on [embedding, zero-shot cry mass], built by
-# scripts/train_detector_head.py; used only when its metrics.json says it
+# Supervised head on [embedding, zero-shot cry mass], built by
+# scripts/detector_round2.py (`ship`); used only when its metrics.json says it
 # passed the ship rule. BT_DETECTOR_HEAD=off disables it, or points elsewhere.
 HEAD_PATH = Path(__file__).resolve().parents[3] / "models" / "detector" / "head.joblib"
+HEAD_FEATURES = "embedding+mass"
 DEFAULT_THREADS = 2
 
 
@@ -102,13 +106,27 @@ class ClapWeights:
         self.processor = None
         self.text_embeds = None
         self.pair_embeds = None          # {name: (2, dim) tensor} for AROUSAL_PAIRS
-        self.head = None                 # (sklearn pipeline, threshold) when a head ships
+        self._head = None                # (sklearn pipeline, threshold) when a head ships
+        self._head_checked = False
         self.error: str | None = None
         self.lock = threading.Lock()
 
     @property
     def ready(self) -> bool:
         return self.model is not None
+
+    @property
+    def head(self):
+        """The shipped head, read from disk on first use so the threshold is known before the weights load."""
+        if not self._head_checked:
+            self._head = load_head()
+            self._head_checked = True
+        return self._head
+
+    @head.setter
+    def head(self, value) -> None:
+        self._head = value
+        self._head_checked = True
 
     def load(self) -> None:
         """Load the weights; safe to call from several threads, loads once.
@@ -130,7 +148,6 @@ class ClapWeights:
                 self.text_embeds = self._text_embeddings(processor, model, CRY_PROMPTS + OTHER_PROMPTS)
                 self.pair_embeds = {name: self._text_embeddings(processor, model, pair)
                                     for name, pair in AROUSAL_PAIRS.items()}
-                self.head = load_head()
                 self.processor, self.model = processor, model
                 self.error = None
             except Exception as exc:  # noqa: BLE001 - any failure here is "detector unavailable"
@@ -225,6 +242,8 @@ def load_head(path: Path | None = None):
 
     Reads metrics.json next to the weights and refuses a head whose "ships"
     flag is false, so an experiment left in models/ cannot change the app.
+    The bundle must be built on the features `probability` computes
+    (`HEAD_FEATURES`); any other kind is refused for the same reason.
     """
     setting = os.environ.get("BT_DETECTOR_HEAD", "")
     if setting.lower() == "off":
@@ -240,7 +259,11 @@ def load_head(path: Path | None = None):
         return None
     import joblib
 
+    # The bundle is written locally by scripts/detector_round2.py under models/,
+    # which is outside git; it is not fetched from anywhere.
     bundle = joblib.load(path)
+    if bundle.get("features") != HEAD_FEATURES:
+        return None
     return bundle["head"], float(bundle.get("threshold", info.get("threshold", THRESHOLD)))
 
 

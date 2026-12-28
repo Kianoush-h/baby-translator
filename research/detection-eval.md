@@ -140,6 +140,96 @@ AudioSet), then the same three tests again.
 python -X utf8 scripts/train_detector_head.py --cache data/eval/detector --out models/detector
 ```
 
+## Round 2: the head retrained with animal and outdoor negatives, shipped
+
+28 December 2026, `scripts/detector_round2.py`. The round-1 head failed on
+farm animals because hoyyu1 has none; the fix stays inside the protocol by
+adding a new training source, not by looking at ESC-50.
+
+| Training rows | Count | Note |
+| --- | --- | --- |
+| hoyyu1 folds 1 to 3 (the round-1 sample) | 1,440 | 701 cries, 739 negatives |
+| Band-limited copies of tune-fold clips | 1,800 | 400 cries and 200 negatives per augmentation: 4 kHz cut, 6 kHz cut, telephone (300 to 3400 Hz, 8-bit mu-law at 8 kHz) |
+| FSD50K dev subset (`scripts/fetch_fsd50k_subset.py`) | 1,282 + 768 copies | farm animals 200, frogs 72, poultry and crows 80, insects 80, dogs 80, cats 80, wild animals and birds 100, wind and rain 90, water, fire, traffic, rail and air, sirens, fireworks and crowds, laughter, coughs, shouts, breathing, squeaks; clips with crying, child speech or screaming labels excluded; CC0, CC BY, CC BY-NC and Sampling+ per clip, manifest with licence and uploader in the lab folder |
+| EnesBabyCries1 bouts | 856 | the loudest 5 s window of up to 20 bouts per baby, 24 babies, plus copies under the same three augmentations |
+
+Negatives are band-limited too, so a narrow band is not learnt as a cry
+cue. C and the threshold come from leave-one-fold-out on these rows only
+(FSD50K and EnesBabyCries1 rows are spread over the three folds by file and
+by baby), by the round-1 rule: best F1 on the held-out tune predictions.
+Evaluation sets, never tuned on: hoyyu1 folds 4 and 5 of the sample (499
+cries, 460 negatives), all of ESC-50 (40 cries, 1,960 negatives) and all of
+donateacry (457 clips, 8 kHz); the FSD50K eval subset (729 negatives) is a
+further check. Ship rule fixed in advance: donateacry recall at least 0.85,
+hoyyu1 false positives at most 3 percent on every source, ESC-50 false
+positives at most 2 percent.
+
+| Variant | Threshold | hoyyu1 AUC | hoyyu1 worst source | ESC-50 false positives | donateacry recall | FSD50K eval false positives | Ships |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Zero-shot (round 1) | 0.5 | 0.994 | 3.3 % human non-speech | 1.07 % (sheep 13 of 40, church bells 6) | 0.746 | 0.41 % | no |
+| Zero-shot with 14 animal and outdoor prompts added | 0.5 | 0.995 | 2.2 % | 0.20 % | 0.720 | 0.27 % | no |
+| Head, round-1 recipe (hoyyu1 plus 4 and 6 kHz cries) | 0.117 | 0.998 | 2.2 % | 6.6 % | 0.895 | 8.0 % | no |
+| Head, band-limited cries and negatives | 0.475 | 0.998 | 1.1 % | 2.3 % (sheep 26) | 0.851 | 2.9 % | no |
+| Head, plus FSD50K negatives | 0.574 | 0.998 | 1.1 % | 0.10 % (car horn 1, snoring 1) | 0.862 | 0.14 % | yes |
+| Head on the 60 prompt similarities instead of the embedding, plus FSD50K | 0.683 | 0.998 | 2.2 % | 0.10 % | 0.847 | 0.41 % | no |
+| **Head, plus FSD50K negatives and EnesBabyCries1 cries (shipped)** | **0.570** | **0.998** | **2.2 % cat, 2.2 % human non-speech** | **0.10 % (snoring 1, drinking 1)** | **0.871** | **0.0 %** | **yes** |
+| Prompt-similarity head, plus FSD50K and EnesBabyCries1 | 0.547 | 0.997 | 3.3 % | 0.26 % | 0.875 | 0.41 % | no |
+| Calibrated logistic mix of zero-shot and the shipped head | 0.533 | 0.998 | 2.2 % | 0.15 % | 0.882 | 0.14 % | yes |
+
+The farm-animal false alarms are gone once the head has seen farm animals:
+0 of 120 cows, sheep and pigs in ESC-50 and 0 of 116 FSD50K eval livestock
+clips. The whole of ESC-50 also shows that the zero-shot prompts themselves
+fire on a third of the sheep, which the 240-clip subset of round 1 did not
+reveal. The mix gains one point of donateacry recall (5 clips) for a second
+model and is not taken; the zero-shot mass is already a feature of the head.
+
+Shipped head against the zero-shot detector, per source:
+
+| Set | Number | Zero-shot at 0.5 | Shipped head at 0.57 |
+| --- | --- | --- | --- |
+| hoyyu1 folds 4 and 5 | Recall: EnesBabyCries1 / CryCeleb / iFLYTEK | 0.968 / 0.977 / 0.894 | 1.000 / 0.977 / 0.971 |
+| hoyyu1 folds 4 and 5 | False positives: household / cat / human non-speech / silence / speech | 0 / 1.1 / 3.3 / 0 / 0 % | 0 / 2.2 / 2.2 / 0 / 0 % |
+| ESC-50 | Cry recall (40) | 0.90 | 1.00 |
+| ESC-50 | False positives (1,960) | 1.07 % | 0.10 % |
+| donateacry | Recall (457) | 0.746 | 0.871 |
+| donateacry under -35 dBFS | Recall (63) | 0.524 | 0.714 |
+| donateacry, the 120 clips of round 1 | Recall | 0.758 | 0.875 |
+| FSD50K eval | False positives (729) | 0.41 % | 0.0 % |
+
+Caveats, stated rather than hidden:
+
+| Caveat | Effect |
+| --- | --- |
+| EnesBabyCries1 bouts are the source of hoyyu1's EnesBabyCries clips, and hoyyu1 renames them, so the training windows may overlap folds 4 and 5 | hoyyu1 EnesBabyCries1 recall (1.000) is not a clean number for the shipped head; the false-positive, ESC-50, donateacry and FSD50K numbers are unaffected |
+| A stricter threshold rule was also computed: best F1 with at most 1 percent false positives in every training negative family | It lands at 0.729, bound by 3 FSD50K laughter clips out of 310, and gives donateacry 0.847, ESC-50 0.05 %, hoyyu1 1.1 %; the round-1 rule was kept as the project's rule, and the choice between the two was made with the evaluation numbers in view, so it is recorded here |
+| donateacry margin | 0.871 is 398 of 457 clips; the bar is 389; the 95 percent interval is about plus or minus 3 points |
+| Recordings quieter than -35 dBFS | Still the weakest case at 0.714 |
+
+The head lives in `models/detector/head.joblib` (outside git) with
+`metrics.json`; `detectors.load_head` uses it only when `"ships"` is true
+and the bundle's features are the ones `ClapWeights.probability` computes,
+and `BT_DETECTOR_HEAD=off` returns to the zero-shot path. The threshold is
+read from the bundle before the CLAP weights load, because the pipeline
+reads it at construction. `/api/health` reports `detector_head`.
+
+```
+python -X utf8 scripts/fetch_fsd50k_subset.py
+python -X utf8 scripts/eval_detector.py clips --per-source 400 --out data/eval/detector
+python -X utf8 scripts/detector_round2.py embed hoyyu_aug
+python -X utf8 scripts/detector_round2.py embed fsd_dev --aug-share 0.2
+python -X utf8 scripts/detector_round2.py embed enes
+python -X utf8 scripts/detector_round2.py embed esc_full
+python -X utf8 scripts/detector_round2.py embed donate_full
+python -X utf8 scripts/detector_round2.py embed fsd_eval
+python -X utf8 scripts/detector_round2.py report
+python -X utf8 scripts/detector_round2.py ship head_fsd_enes
+```
+
+Each embed step is 5 to 20 minutes of CLAP on two CPU threads and resumes
+from a checkpoint (`--limit` stops a run early); `report` and `ship` take a
+minute on the cached embeddings. Variant choice rules and the ship rule are
+in the script, not in the shell.
+
 ## Smoothing, measured on a stream
 
 Forty 15 s segments alternating cry and not cry (three hoyyu1 clips each),
