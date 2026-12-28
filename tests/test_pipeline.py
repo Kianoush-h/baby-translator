@@ -104,3 +104,22 @@ def test_high_arousal_cry_is_distressed_within_seconds():
         result = p.analyse(cry_like(level=0.5))
     assert result.mood == "distressed"
     assert result.stress > 60
+
+
+def test_smoothing_is_measured_in_seconds_not_windows():
+    """A 5 s silence frame after a 5 s cry frame is quiet, not averaged with the cry."""
+    p = Pipeline(sr=SR)
+    assert p.analyse(cry_like(5.0)).crying
+    assert not p.analyse(silence(5.0)).crying
+    p = Pipeline(sr=SR)
+    for _ in range(3):
+        p.analyse(cry_like())
+    assert p.analyse(silence()).crying            # 1 s windows: the usual 3 s mean bridges one quiet second
+    assert not p.analyse(silence()).crying        # but not two
+
+
+def test_skipped_audio_counts_in_the_smoothing_span():
+    p = Pipeline(sr=SR)
+    for _ in range(3):
+        p.analyse(cry_like())
+    assert not p.analyse(silence(), skipped=[silence()] * 4).crying   # 5 s of quiet heard, scored once

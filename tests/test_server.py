@@ -266,3 +266,13 @@ def test_two_connections_hear_only_their_own_audio(monkeypatch):
             a, b = loud.receive_json(), quiet.receive_json()
         assert a["crying"] is True and b["crying"] is False
         assert a["frame"] == 4 and b["frame"] == 4 and a["t"] == 4.0 and b["t"] == 4.0
+
+
+def test_ten_second_cry_over_the_socket_is_about_ten_seconds(monkeypatch):
+    store = fresh_episode_store(monkeypatch)
+    with client.websocket_connect("/ws") as ws:
+        stream(ws, [cry_like()] * 10)
+        messages = stream_until_closed(ws, [silence()] * 14)
+    closed = next(m["closed"] for m in messages if "closed" in m)
+    assert 10 <= closed["duration_s"] <= 13
+    assert store.summary()["crying_minutes"] == round(closed["duration_s"] / 60, 1)

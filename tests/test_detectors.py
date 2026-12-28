@@ -98,3 +98,12 @@ def test_fresh_detectors_share_weights_but_not_audio():
     assert a.weights is b.weights
     a.absorb(np.ones(SR, dtype=np.float32), SR)
     assert len(a._buffer) == 1 and len(b._buffer) == 0
+
+
+@pytest.mark.skipif(not CACHED, reason="CLAP weights not in the local cache")
+def test_clap_drops_to_zero_on_a_quiet_second_even_with_cry_in_its_window():
+    det = ClapDetector()
+    for _ in range(5):
+        p_cry = det.cry_probability(cry_like(), SR, extract(cry_like(), SR))
+    assert det.cry_probability(silence(), SR, extract(silence(), SR)) == 0.0
+    assert p_cry > 0.0

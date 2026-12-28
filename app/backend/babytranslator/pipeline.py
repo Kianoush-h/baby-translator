@@ -141,7 +141,7 @@ class StressEstimator:
 class Pipeline:
     def __init__(self, detector: Detector | None = None,
                  reasons: ReasonClassifier | None = None,
-                 sr: int = 16000, cry_threshold: float | None = None, smooth: int = 3):
+                 sr: int = 16000, cry_threshold: float | None = None, smooth: float = 3.0):
         self.sr = sr
         self.detector = detector or HeuristicDetector()
         self.reasons = reasons or UnknownReason()
@@ -149,7 +149,8 @@ class Pipeline:
         self.cry_threshold = cry_threshold if cry_threshold is not None \
             else getattr(self.detector, "threshold", 0.5)
         self.context = Context()
-        self._probs: deque = deque(maxlen=smooth)
+        self.smooth_s = float(smooth)           # seconds of audio the cry decision is averaged over
+        self._probs: deque = deque()            # (probability, seconds) of the windows in that span
         self._recent: deque = deque(maxlen=5)   # last five windows of audio
         self._t = 0.0
 
@@ -171,16 +172,31 @@ class Pipeline:
         if hasattr(self.detector, "absorb"):
             self.detector.absorb(audio, self.sr)
 
+    def _smoothed(self, p: float, seconds: float) -> float:
+        """Duration-weighted mean probability over the last `smooth_s` seconds.
+
+        Measured in seconds, not windows, so a long frame is not averaged with
+        the frames before it: with 1 s windows this is the usual 3-window mean,
+        with 5 s frames each frame decides for itself.
+        """
+        self._probs.append((p, max(seconds, 1e-6)))
+        while len(self._probs) > 1 and sum(s for _, s in self._probs) - self._probs[0][1] >= self.smooth_s:
+            self._probs.popleft()
+        total = sum(s for _, s in self._probs)
+        return float(sum(q * s for q, s in self._probs) / total)
+
     def analyse(self, audio: np.ndarray, skipped: list[np.ndarray] | None = None) -> Analysis:
+        skipped_s = 0.0
         for old in skipped or ():
             self.absorb(old)
+            skipped_s += len(old) / self.sr
         audio = np.asarray(audio, dtype=np.float32)
         self._t += len(audio) / self.sr
         self._recent.append(audio)
         feats = extract(audio, self.sr)
         p = self.detector.cry_probability(audio, self.sr, feats)
-        self._probs.append(p)
-        p_smooth = float(np.mean(self._probs))
+        # the score stands for the window and the skipped audio before it
+        p_smooth = self._smoothed(p, len(audio) / self.sr + skipped_s)
         crying = p_smooth >= self.cry_threshold
         stress, mood = self.stress.update(crying, feats, getattr(self.detector, "last_arousal", None))
         if crying:
