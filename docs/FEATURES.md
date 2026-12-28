@@ -9,6 +9,7 @@
 | Read a daily summary | Today line | Number of cries, total crying minutes, average peak stress |
 | Tell the app about the baby | About your baby | Age, last feed, awake time, diaper change, teething; input features of the reason model |
 | Log a moment with one tap | Fed now, Fell asleep now, Woke up now, Diaper changed now | Timestamps kept in the browser (localStorage); hours since each are recomputed every minute and sent when they change. Typing hours in a field sets the moment; the teething flag clears the next day |
+| Be alerted when crying starts | Alerts | Opt-in, off by default. A notification when the page is in the background (needs the browser permission; without it nothing breaks), plus an optional soft two-note sound above the cry pitch range. At most one alert per 30 s |
 | Teach the model | What did your baby want? | One tap stores the answer with the context and the last seconds of the cry |
 
 Episodes and the summary are kept for the current server process and reload with the page.

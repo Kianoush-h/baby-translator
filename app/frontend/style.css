@@ -97,3 +97,8 @@ td { padding: 6px 0; font-variant-numeric: tabular-nums; }
 .moments button.done { background: var(--accent); color: var(--accent-ink); }
 #moments-status { margin-bottom: 8px; }
 /* end features: context moments */
+
+/* features: alerts */
+.alerts { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; }
+.alerts h2 { margin: 0 0 10px; font-size: 1rem; }
+/* end features: alerts */

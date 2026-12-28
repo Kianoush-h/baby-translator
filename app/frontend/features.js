@@ -174,4 +174,107 @@
   applyMoments(false);
   setInterval(() => applyMoments(false), 60000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") applyMoments(false); });
+
+  // ---- alerts: opt-in notification when crying starts, optional soft sound ---
+  // Never on by default. Works without the notification permission: then only
+  // the sound (if chosen) plays, and nothing errors.
+  const ALERTS_KEY = "bt.alerts";
+  const ALERT_COOLDOWN_MS = 30000;
+  const alerts = Object.assign({ enabled: false, sound: false }, readJson(ALERTS_KEY));
+  let wasCrying = false;
+  let lastAlertAt = 0;
+  let chimeContext = null;
+
+  function readJson(key) {
+    try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch (err) { return {}; }
+  }
+
+  function permission() {
+    return typeof Notification === "undefined" ? "unsupported" : Notification.permission;
+  }
+
+  function alertStatus() {
+    if (!alerts.enabled) return "Off. When on, a notification is shown if this page is in the background.";
+    const p = permission();
+    const sound = alerts.sound ? " A soft sound plays as well." : "";
+    if (p === "granted") return "On. You will be notified when this page is in the background." + sound;
+    if (p === "denied") return "On, but notifications are blocked in the browser settings." + (alerts.sound ? " The soft sound still plays." : " Turn on the sound to hear it anyway.");
+    if (p === "unsupported") return "On. This browser has no notifications;" + (alerts.sound ? " the soft sound plays." : " turn on the sound to hear it.");
+    return "On. Waiting for the browser's permission." + sound;
+  }
+
+  function renderAlerts() {
+    el("alert_enabled").checked = alerts.enabled;
+    el("alert_sound").checked = alerts.sound;
+    el("alert-status").textContent = alertStatus();
+  }
+
+  function saveAlerts() {
+    try { localStorage.setItem(ALERTS_KEY, JSON.stringify(alerts)); } catch (err) { /* keep in memory */ }
+    renderAlerts();
+  }
+
+  function chime() {
+    try {
+      chimeContext = chimeContext || new (window.AudioContext || window.webkitAudioContext)();
+      const ctx = chimeContext;
+      const play = () => {
+        const t0 = ctx.currentTime;
+        [[880, 0], [1175, 0.18]].forEach(([freq, at]) => {       // above the cry pitch range, so the detector ignores it
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.0001, t0 + at);
+          gain.gain.exponentialRampToValueAtTime(0.08, t0 + at + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + at + 0.3);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(t0 + at);
+          osc.stop(t0 + at + 0.32);
+        });
+      };
+      if (ctx.state === "suspended") ctx.resume().then(play, () => {});
+      else play();
+    } catch (err) { /* no audio output: stay silent */ }
+  }
+
+  function notify() {
+    if (permission() !== "granted" || document.visibilityState !== "hidden") return;
+    try {
+      const n = new Notification("Baby Translator", { body: "Crying started.", tag: "bt-cry", silent: true });
+      n.onclick = () => { window.focus(); n.close(); };
+    } catch (err) { /* some browsers only allow notifications from a service worker */ }
+  }
+
+  function onCryStart() {
+    if (!alerts.enabled) return;
+    const now = Date.now();
+    if (now - lastAlertAt < ALERT_COOLDOWN_MS) return;
+    lastAlertAt = now;
+    notify();
+    if (alerts.sound) chime();
+  }
+
+  el("alert_enabled").addEventListener("change", () => {
+    alerts.enabled = el("alert_enabled").checked;
+    saveAlerts();
+    if (alerts.enabled && permission() === "default") {
+      try {
+        Promise.resolve(Notification.requestPermission()).then(renderAlerts, renderAlerts);
+      } catch (err) { renderAlerts(); }
+    }
+  });
+  el("alert_sound").addEventListener("change", () => {
+    alerts.sound = el("alert_sound").checked;
+    saveAlerts();
+    if (alerts.sound) chime();                                   // a preview, inside the tap
+  });
+
+  document.addEventListener("bt:message", (event) => {
+    const d = event.detail;
+    if (!("crying" in d)) return;
+    if (d.crying && !wasCrying) onCryStart();
+    wasCrying = d.crying;
+  });
+
+  renderAlerts();
 })();
