@@ -55,6 +55,7 @@ from .episodes import EpisodeStore, EpisodeTracker
 from .feedback import ANSWERS, FeedbackStore
 from .pipeline import Pipeline
 from .reasons import PersonalReasonModel
+from .samples import list_samples, sample_path
 from .security import POLICY_VIOLATION, accept_subprotocol, allowed_hosts, guard_request, websocket_allowed
 
 log = logging.getLogger("babytranslator")
@@ -361,6 +362,20 @@ def certificate() -> Response:
     if not path or not Path(path).is_file():
         return PlainTextResponse("No certificate: the server is not running with --https.", status_code=404)
     return Response(Path(path).read_bytes(), media_type="application/x-x509-ca-cert")
+
+
+@app.get("/api/samples")
+def samples() -> dict:
+    """Test sounds (CC licensed clips) the page can play or feed to the analysis."""
+    return {"samples": list_samples()}
+
+
+@app.get("/samples/{name}")
+def sample(name: str) -> FileResponse:
+    path = sample_path(name)
+    if path is None:
+        raise HTTPException(status_code=404, detail="no such sample")
+    return FileResponse(path, media_type="audio/wav", headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/")
