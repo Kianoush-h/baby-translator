@@ -158,30 +158,35 @@ def main() -> None:
               "numbers": {}}
     from scipy.stats import spearmanr
     for key in NUMBERS:
-        if any(r.get(key) is None for r in recs):
-            report["numbers"][key] = None   # not measured for every stimulus (no CLAP, or no cry window)
+        # a component is None for a stimulus the detector never flagged as crying;
+        # such a stimulus is left out of that row and the row says how many remain
+        have = [r for r in recs if r.get(key) is not None]
+        pain_k = [r for r in have if r["context"] == "vaccine"]
+        bath_k = [r for r in have if r["context"] == "bath"]
+        if len(pain_k) < 2 or len(bath_k) < 2:
+            report["numbers"][key] = None
             continue
-        p = [r[key] for r in pain]
-        b = [r[key] for r in bath]
+        p = [r[key] for r in pain_k]
+        b = [r[key] for r in bath_k]
         wins = ties = 0
-        for r in pain:
-            match = [q for q in bath if q["baby"] == r["baby"] and q["pitch_hz"] == r["pitch_hz"]]
+        for r in pain_k:
+            match = [q for q in bath_k if q["baby"] == r["baby"] and q["pitch_hz"] == r["pitch_hz"]]
             if match:
                 wins += r[key] > match[0][key]
                 ties += r[key] == match[0][key]
-        rho = spearmanr([r[key] for r in recs], [r["listener_rating"] for r in recs]).statistic
-        lo, hi = auc_ci(p, b, [r["baby"] for r in pain], [r["baby"] for r in bath])
-        report["numbers"][key] = {"bath_mean": round(float(np.mean(b)), 3), "vaccine_mean": round(float(np.mean(p)), 3),
+        rho = spearmanr([r[key] for r in have], [r["listener_rating"] for r in have]).statistic
+        lo, hi = auc_ci(p, b, [r["baby"] for r in pain_k], [r["baby"] for r in bath_k])
+        report["numbers"][key] = {"n": len(have), "bath_mean": round(float(np.mean(b)), 3), "vaccine_mean": round(float(np.mean(p)), 3),
                                   "auc_pain_vs_bath": round(auc(p, b), 3), "auc_95": [round(lo, 2), round(hi, 2)],
-                                  "within_baby_pain_higher": f"{wins}/{len(pain)}" + (f" ({ties} ties)" if ties else ""),
+                                  "within_baby_pain_higher": f"{wins}/{len(pain_k)}" + (f" ({ties} ties)" if ties else ""),
                                   "spearman_vs_listeners": round(float(rho), 3) if rho == rho else None}
     (out / "summary.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    print(f"{'number':16s} {'bath':>6s} {'pain':>6s} {'AUC':>5s} {'95%':>12s} {'within':>7s} {'rho':>6s}")
+    print(f"{'number':16s} {'n':>3s} {'bath':>7s} {'pain':>7s} {'AUC':>5s} {'95%':>10s} {'within':>7s} {'rho':>6s}")
     for key, n in report["numbers"].items():
         if n is None:
             print(f"{key:16s} not measured")
             continue
-        print(f"{key:16s} {n['bath_mean']:6.3f} {n['vaccine_mean']:6.3f} {n['auc_pain_vs_bath']:5.3f} "
+        print(f"{key:16s} {n['n']:3d} {n['bath_mean']:7.3f} {n['vaccine_mean']:7.3f} {n['auc_pain_vs_bath']:5.3f} "
               f"{n['auc_95'][0]:5.2f}-{n['auc_95'][1]:4.2f} {n['within_baby_pain_higher']:>7s} {n['spearman_vs_listeners']:6.3f}")
     print("moods", json.dumps(report["mood_counts"]))
 
