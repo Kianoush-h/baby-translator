@@ -184,11 +184,16 @@ body.sheet-open { overflow: hidden; }
   .side-foot p { margin: 0; }
   .content { max-width: 1040px; padding: 24px 32px 48px; }
   .panel-grid { gap: 16px; }
-  .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; align-items: start; }
+  /* The mood row and the best guess share one row only from 1200 px: under that the left column is
+     too narrow for the three labels (Calm, Fussy, Distressed need about 215 px with their shapes), so
+     they stack. From 1200 px the mood column takes 6 of 11 parts and the labels spread to the edges. */
+  .hero { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); column-gap: 24px; align-items: start; }
   .hero-dials { grid-column: 1 / -1; gap: 24px; }
-  .hero .ind-mood { grid-column: 1; }
-  .hero .hero-guess { grid-column: 2; }
-  .mood-row { grid-template-columns: 1fr; gap: 8px; }
+  .hero .ind-mood { grid-column: 1 / -1; }
+  .hero .hero-guess { grid-column: 1 / -1; }
+  .mood-row { grid-template-columns: auto minmax(0, 1fr); gap: 16px; }
+  .hero .scale-labels { display: flex; justify-content: space-between; }
+  .hero .scale-labels li { flex: none; white-space: nowrap; }
   .hero .ring { width: min(100%, 128px); }
   .hero .arc { width: min(100%, 136px); }
   .hero-guess .value { font-size: 1.5rem; }
@@ -204,6 +209,11 @@ body.sheet-open { overflow: hidden; }
   .sheet-handle { display: none; }
   .sheet-head { padding: 12px 12px 8px; touch-action: auto; }
   body.sheet-open { overflow: auto; }
+}
+@media (min-width: 1200px) {
+  .hero .ind-mood { grid-column: 1; }
+  .hero .hero-guess { grid-column: 2; }
+  .mood-row { grid-template-columns: 1fr; gap: 8px; }
 }
 @media (min-width: 960px) and (prefers-color-scheme: dark) { .sheet { box-shadow: none; } }
 
