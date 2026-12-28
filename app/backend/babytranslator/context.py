@@ -10,6 +10,7 @@ that field changes nothing.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -18,6 +19,7 @@ REASONS = ("hungry", "tired", "discomfort", "pain", "burping", "lonely")
 
 FIELDS = ("age_months", "hours_since_feed", "hours_awake", "hours_since_diaper")
 SCALE = {"age_months": 12.0, "hours_since_feed": 6.0, "hours_awake": 6.0, "hours_since_diaper": 6.0}
+LIMIT = {"age_months": 36.0, "hours_since_feed": 48.0, "hours_awake": 48.0, "hours_since_diaper": 48.0}
 FEATURE_NAMES = tuple(f for name in FIELDS for f in (name, f"{name}_known")) + ("teething_or_vaccine",)
 
 
@@ -32,11 +34,15 @@ class Context:
     @classmethod
     def from_dict(cls, d: dict) -> "Context":
         def num(key: str) -> float | None:
+            """A finite number clamped to the field's range; anything else is unknown."""
             v = d.get(key)
             try:
-                return None if v in (None, "") else max(0.0, float(v))
+                f = None if v in (None, "") else float(v)
             except (TypeError, ValueError):
                 return None
+            if f is None or not math.isfinite(f):
+                return None
+            return min(LIMIT[key], max(0.0, f))
         return cls(
             age_months=num("age_months"),
             hours_since_feed=num("hours_since_feed"),

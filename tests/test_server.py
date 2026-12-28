@@ -115,3 +115,16 @@ def test_open_episode_is_stored_when_the_connection_ends(monkeypatch):
         stream(ws, [cry_like()] * 3)
     assert [e["id"] for e in store.today()] == ["e1"]
     assert store.today()[0]["duration_s"] >= 2
+
+
+def test_bad_context_numbers_never_reach_the_episode_record_or_the_csv(monkeypatch):
+    store = fresh_episode_store(monkeypatch)
+    with client.websocket_connect("/ws") as ws:
+        ws.send_text('context {"hours_since_feed": NaN, "hours_awake": Infinity, "hours_since_diaper": 1e308, "age_months": -Infinity}')
+        stream(ws, [cry_like()] * 3)
+    ep = store.today()[0]
+    assert ep["context"]["hours_since_feed"] is None and ep["context"]["hours_awake"] is None
+    assert ep["context"]["hours_since_diaper"] == 48.0 and ep["context"]["age_months"] is None
+    text = client.get("/api/episodes").text
+    for bad in ("NaN", "Infinity", "inf", "1e+308", "1e308"):
+        assert bad not in text

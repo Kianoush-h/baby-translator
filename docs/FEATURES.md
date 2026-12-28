@@ -12,4 +12,4 @@
 | Be alerted when crying starts | Alerts | Opt-in, off by default. A notification when the page is in the background (needs the browser permission; without it nothing breaks), plus an optional soft two-note sound above the cry pitch range. At most one alert per 30 s |
 | Teach the model | What did your baby want? | One tap stores the answer with the context and the last seconds of the cry |
 
-Episodes and the summary are kept for the current server process and reload with the page.
+Episodes and the summary are kept in memory for the current server process and reload with the page. They are shared by every client of the same server, so a household server shows the same Today list on every phone; context numbers are checked on the server (finite, age 0 to 36 months, hours 0 to 48) before they enter an episode.
