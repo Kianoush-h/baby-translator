@@ -50,6 +50,37 @@ does not, and the screen stays at "learning your baby".
 python -X utf8 scripts/train_reason.py fit --embeddings data/embeddings/clap --out models/reason --encoder laion/clap-htsat-unfused
 ```
 
+## iFLYTEK six classes
+
+28 December 2026. All 918 labelled training clips (134 to 160 per class),
+CLAP embedding of the loudest 5 s of each, balanced logistic regression,
+stratified 5-fold cross-validation. The set has no baby identity, so clips
+from one session can sit on both sides of a fold; treat the numbers as an
+upper bound.
+
+| Setting | Balanced accuracy | Macro-F1 |
+| --- | --- | --- |
+| CLAP embedding, logistic | 0.374 | 0.372 |
+| Same with shuffled labels | 0.143 | 0.142 |
+| Chance | 0.167 | |
+
+| Class | F1 | Most confused with |
+| --- | --- | --- |
+| uncomfortable | 0.48 | sleepy |
+| sleepy | 0.40 | hungry, uncomfortable |
+| hug | 0.40 | awake, hungry |
+| awake | 0.35 | diaper, hug |
+| diaper | 0.31 | hungry, awake |
+| hungry | 0.30 | sleepy |
+
+Something is audible here (twice chance) but no class reaches F1 0.5, and the
+likely session leakage means the true across-baby number is lower. Same
+conclusion as EnesBabyCries1: not good enough to show as an answer.
+
+```
+python -X utf8 scripts/eval_iflytek.py --per-class 200 --out data/eval/iflytek
+```
+
 ## Next
 
 1. Personal head: retrain per baby from confirmations in the feedback store,

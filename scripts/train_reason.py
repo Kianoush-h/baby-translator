@@ -80,28 +80,45 @@ def context_for(row: dict) -> np.ndarray:
     return Context(age_months=float(age) if age not in (None, "") else None).features()
 
 
-def embed(args: argparse.Namespace) -> None:
-    import torch
-    from transformers import AutoFeatureExtractor, AutoModel, ClapModel, ClapProcessor
+class Encoder:
+    """Pretrained audio encoder: 16 kHz mono audio in, one pooled embedding out.
 
-    torch.set_num_threads(max(1, args.threads))
-    is_clap = "clap" in args.encoder.lower()
-    if is_clap:
-        processor = ClapProcessor.from_pretrained(args.encoder)
-        model = ClapModel.from_pretrained(args.encoder).eval()
-    else:
-        extractor = AutoFeatureExtractor.from_pretrained(args.encoder)
-        model = AutoModel.from_pretrained(args.encoder).eval()
+    CLAP encoders (name contains "clap") are fed at 48 kHz and return the
+    512-value audio projection, the same vector the app's detector exposes as
+    `last_embedding`. Other encoders return the mean of the last hidden state.
+    """
 
-    def encode(audio: np.ndarray) -> np.ndarray:
+    def __init__(self, encoder: str, threads: int = 2):
+        import torch
+        from transformers import AutoFeatureExtractor, AutoModel, ClapModel, ClapProcessor
+
+        torch.set_num_threads(max(1, threads))
+        self.name = encoder
+        self.is_clap = "clap" in encoder.lower()
+        if self.is_clap:
+            self.processor = ClapProcessor.from_pretrained(encoder)
+            self.model = ClapModel.from_pretrained(encoder).eval()
+        else:
+            self.extractor = AutoFeatureExtractor.from_pretrained(encoder)
+            self.model = AutoModel.from_pretrained(encoder).eval()
+
+    def __call__(self, audio: np.ndarray) -> np.ndarray:
+        import torch
+
         with torch.no_grad():
-            if is_clap:
-                inputs = processor(audio=audio, sampling_rate=48000, return_tensors="pt")
-                out = model.get_audio_features(**inputs)
+            if self.is_clap:
+                from scipy.signal import resample_poly
+                audio = resample_poly(audio, 3, 1).astype(np.float32)   # CLAP expects 48 kHz
+                inputs = self.processor(audio=audio, sampling_rate=48000, return_tensors="pt")
+                out = self.model.get_audio_features(**inputs)
                 out = getattr(out, "pooler_output", None) if hasattr(out, "pooler_output") else out
                 return out.squeeze(0).numpy()
-            inputs = extractor(audio, sampling_rate=TARGET_SR, return_tensors="pt")
-            return model(**inputs).last_hidden_state.mean(dim=1).squeeze(0).numpy()
+            inputs = self.extractor(audio, sampling_rate=TARGET_SR, return_tensors="pt")
+            return self.model(**inputs).last_hidden_state.mean(dim=1).squeeze(0).numpy()
+
+
+def embed(args: argparse.Namespace) -> None:
+    encode = Encoder(args.encoder, args.threads)
     ages = {r["file"]: r["age_months"] for r in csv.DictReader(open(args.bouts_manifest, encoding="utf-8"))}
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -115,9 +132,6 @@ def embed(args: argparse.Namespace) -> None:
         rows.sort(key=lambda r: r["file"])
         for i, row in enumerate(rows):
             audio = read_window(Path(args.bouts), row, cache)
-            if is_clap:
-                from scipy.signal import resample_poly
-                audio = resample_poly(audio, 3, 1).astype(np.float32)   # CLAP expects 48 kHz
             feats.append(encode(audio))
             row["age_months"] = ages.get(row["file"], "")
             ctxs.append(context_for(row))
