@@ -21,6 +21,52 @@ thread and skips stale ones (they still feed the rolling history, so `t` and
 the 5 s CLAP window stay continuous); the answer carries `frame` and
 `dropped`. Weights are shared, rolling buffers are per connection.
 
+## Noise
+
+`scripts/noise_bench.py`: 12 clips of 5 s per condition, fed as five 1 s
+windows; a clip counts as crying when any of the last three windows is
+flagged. Negatives: speech (hoyyu1 vox), television-like mixtures (speech plus
+ESC-50 laughter and applause, band-limited), white and pink noise. Positives:
+ESC-50 crying_baby, clean and mixed at 0 and -10 dB SNR. All clips at -20 dBFS
+RMS unless stated.
+
+| Condition | Error | Heuristic | CLAP |
+| --- | --- | --- | --- |
+| speech alone | false positives | 0 / 12 | 0 / 12 |
+| television alone | false positives | 0 / 12 | 0 / 12 |
+| white noise alone | false positives | 0 / 12 | 0 / 12 |
+| pink noise alone | false positives | 0 / 12 | 0 / 12 |
+| cry, clean | misses | 1 / 12 | 0 / 12 |
+| cry + speech at 0 dB | misses | 9 / 12 | 0 / 12 |
+| cry + television at 0 dB | misses | 11 / 12 | 2 / 12 |
+| cry + white noise at 0 dB | misses | 12 / 12 | 0 / 12 |
+| cry + pink noise at 0 dB | misses | 12 / 12 | 0 / 12 |
+| cry + speech at -10 dB | misses | 12 / 12 | 3 / 12 |
+| cry + television at -10 dB | misses | 12 / 12 | 7 / 12 |
+| cry + white noise at -10 dB | misses | 12 / 12 | 4 / 12 |
+| cry + pink noise at -10 dB | misses | 12 / 12 | 1 / 12 |
+
+Level sweep, clean cries and negatives only (heuristic before and after the
+loudness-gate change from -38 to -50 dBFS):
+
+| Level | Heuristic misses, before | Heuristic misses, after | Heuristic false positives, after | CLAP misses | CLAP false positives |
+| --- | --- | --- | --- | --- | --- |
+| -10 dBFS (close) | 2 / 12 | 2 / 12 | 0 / 48 | | |
+| -20 dBFS | 1 / 12 | 1 / 12 | 0 / 48 | 0 / 12 | 0 / 48 |
+| -35 dBFS (across the room) | 9 / 12 | 3 / 12 | 0 / 48 | | |
+| -45 dBFS (next room) | 12 / 12 | 6 / 12 | 1 / 48 (speech) | 0 / 12 | 0 / 48 |
+
+CLAP at -45 dBFS under noise: misses rise to 2 to 4 of 12 at 0 dB and 3 to 10
+of 12 at -10 dB (television worst), still with no false positive.
+
+Fixed (cheap): the heuristic's loudness gate. Pitch range and harmonicity keep
+speech, television and noise out, so loudness no longer has to.
+
+Not fixed, reported: the heuristic cannot hear a cry under noise at 0 dB SNR;
+its periodicity gate collapses. CLAP holds up to 0 dB and degrades at -10 dB,
+worst under television (7 of 12 missed). Recommendation: make CLAP the default
+detector whenever the weights are present; the heuristic is a fallback.
+
 ## Failures
 
 | Case | Behaviour | Test |

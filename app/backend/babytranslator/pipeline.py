@@ -49,9 +49,14 @@ class ReasonClassifier(Protocol):
 
 
 class HeuristicDetector:
-    """Loudness, harmonicity and pitch range. Replaced by a trained model later."""
+    """Loudness, harmonicity and pitch range. Replaced by a trained model later.
 
-    def __init__(self, min_db: float = -38.0, f_lo: float = 250.0, f_hi: float = 750.0):
+    The loudness gate sits at -50 dBFS: a cry across the room arrives at -35 to
+    -45 dBFS, and the pitch and harmonicity gates, not loudness, keep speech,
+    television and noise out (docs/ROBUSTNESS.md).
+    """
+
+    def __init__(self, min_db: float = -50.0, f_lo: float = 250.0, f_hi: float = 750.0):
         self.min_db = min_db
         self.f_lo = f_lo
         self.f_hi = f_hi

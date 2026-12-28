@@ -62,7 +62,8 @@ def hoyyu(prefix: str, n: int, rng: np.random.Generator) -> list[np.ndarray]:
     return [load(files[i]) for i in picked]
 
 
-def normalise(x: np.ndarray, db: float = TARGET_DB) -> np.ndarray:
+def normalise(x: np.ndarray, db: float | None = None) -> np.ndarray:
+    db = TARGET_DB if db is None else db
     rms = float(np.sqrt(np.mean(x * x)) + 1e-9)
     y = x * (10 ** (db / 20.0) / rms)
     return np.clip(y, -1.0, 1.0).astype(np.float32)
@@ -102,12 +103,15 @@ def mix(cry: np.ndarray, noise: np.ndarray, snr_db: float) -> np.ndarray:
     return np.clip(cry + noise, -1.0, 1.0).astype(np.float32)
 
 
+_DETECTORS: dict[str, object] = {}
+
+
 def judge(detector_name: str, clips: list[np.ndarray]) -> int:
     """How many clips are flagged as crying (any of the last three windows)."""
     from babytranslator.detectors import make_detector
     from babytranslator.pipeline import Pipeline
 
-    shared = make_detector(detector_name)
+    shared = _DETECTORS.setdefault(detector_name, make_detector(detector_name))
     flagged = 0
     for clip in clips:
         det = shared.fresh() if hasattr(shared, "fresh") else shared
@@ -118,12 +122,15 @@ def judge(detector_name: str, clips: list[np.ndarray]) -> int:
 
 
 def main() -> None:
+    global TARGET_DB
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--detector", default="heuristic", choices=["heuristic", "clap"])
     parser.add_argument("--clips", type=int, default=12, help="clips per condition")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--markdown", action="store_true")
+    parser.add_argument("--level", type=float, default=TARGET_DB, help="RMS level in dBFS for all clips")
     args = parser.parse_args()
+    TARGET_DB = args.level
     os.environ.setdefault("BT_THREADS", "2")
     rng = np.random.default_rng(args.seed)
     n = args.clips
@@ -148,7 +155,7 @@ def main() -> None:
             rows.append((f"cry + {name} at {snr} dB", "misses", n - judge(args.detector, mixed), n))
 
     if args.markdown:
-        print(f"| Condition ({args.detector}) | Error | Count |")
+        print(f"| Condition ({args.detector}, {args.level:g} dBFS) | Error | Count |")
         print("| --- | --- | --- |")
         for cond, kind, k, total in rows:
             print(f"| {cond} | {kind} | {k} / {total} |")
