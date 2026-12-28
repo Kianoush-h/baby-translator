@@ -11,10 +11,10 @@
   <main class="app">
     <header class="top">
       <h1>Baby Translator</h1>
-      <p class="sub">Live cry detection, stress and mood from the microphone.</p>
+      <p class="sub">Live cry detection, cry intensity and mood from the microphone.</p>
     </header>
 
-    <p class="explain" id="explain">It hears whether your baby is crying and how stressed the cry sounds; the reason is only a guess, and it gets better once you confirm a few cries. Nothing is recorded: the sound is analysed as it comes in and never stored, and this is not medical advice.</p>
+    <p class="explain" id="explain">It hears whether your baby is crying and how intense the cry is; the reason is only a guess, and it gets better once you confirm a few cries. Nothing is recorded: the sound is analysed as it comes in and never stored, and this is not medical advice.</p>
 
     <section class="controls">
       <button id="start" class="primary">Start listening</button>
@@ -31,14 +31,15 @@
         <p class="hint" id="cry-hint">Nothing heard yet</p>
       </article>
       <article class="card" id="card-stress">
-        <h2>Stress</h2>
+        <h2>Cry intensity</h2>
         <p class="value"><span id="stress">0</span><span class="unit">/100</span></p>
         <div class="bar"><div id="stress-bar" class="fill"></div></div>
+        <p class="hint" id="stress-hint">How loud, high, rough and constant the cry has been over 30 s. Not a measure of pain.</p>
       </article>
       <article class="card" id="card-mood">
         <h2>Mood</h2>
         <p class="value" id="mood">Calm</p>
-        <p class="hint">Over the last 30 seconds</p>
+        <p class="hint">How worked up the cry sounds, over the last 30 seconds</p>
       </article>
       <article class="card" id="card-need">
         <h2>Best guess</h2>
@@ -84,8 +85,8 @@
     <section class="alerts" id="alerts">
       <h2>Alerts</h2>
       <div class="fields">
-        <label class="check"><input id="alert_enabled" type="checkbox"> Alert me when crying starts</label>
-        <label class="check"><input id="alert_sound" type="checkbox"> Soft sound too</label>
+        <label class="check" for="alert_enabled"><input id="alert_enabled" type="checkbox"> Alert me when crying starts</label>
+        <label class="check" for="alert_sound"><input id="alert_sound" type="checkbox"> Soft sound too</label>
       </div>
       <p class="hint" id="alert-status">Off. When on, a notification is shown if this page is in the background.</p>
     </section>
@@ -111,10 +112,10 @@
 
     <section class="history">
       <h2>Last 30 seconds</h2>
-      <canvas id="chart" width="900" height="120" role="img" aria-label="Cry probability and stress over the last 30 seconds"></canvas>
+      <canvas id="chart" width="900" height="120" role="img" aria-label="Cry probability and cry intensity over the last 30 seconds"></canvas>
       <ul class="legend">
         <li><span class="swatch cry"></span>Cry probability</li>
-        <li><span class="swatch stress"></span>Stress</li>
+        <li><span class="swatch stress"></span>Cry intensity</li>
       </ul>
     </section>
 

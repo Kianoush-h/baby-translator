@@ -29,10 +29,11 @@
   function renderToday(episodes, summary) {
     if (summary) {
       const n = summary.count;
-      const parts = [];
-      if (today.open) parts.push(`Crying now, ${duration(today.open.seconds)}`);
-      parts.push(n === 0 ? "No cries yet today" : `${n} ${n === 1 ? "cry" : "cries"}, ${summary.crying_minutes} min crying, average stress ${summary.avg_stress}`);
-      today.summary.textContent = parts.join(" · ") + ".";
+      const earlier = n === 0 ? null : `${n} ${n === 1 ? "cry" : "cries"}, ${summary.crying_minutes} min in all, peak intensity ${summary.avg_stress} on average`;
+      let text;
+      if (today.open) text = `Crying now, ${duration(today.open.seconds)}. ` + (earlier ? `Earlier today: ${earlier}.` : "The first cry today.");
+      else text = earlier ? `Today: ${earlier}.` : "No cries yet today.";
+      today.summary.textContent = text;
       today.summary.classList.toggle("now", !!today.open);
     }
     if (!episodes) return;
@@ -40,10 +41,10 @@
       const li = document.createElement("li");
       li.dataset.id = e.id;
       li.append(span("when", timeOf(e.start)), span("dur", duration(e.duration_s)));
-      if (e.confirmed) li.append(span("need confirmed", `${name(e.confirmed)} (you confirmed)`));
-      else if (e.need) li.append(span("need", `${name(e.need)}? ${Math.round(e.need_conf * 100)}%`));
-      else li.append(span("need", "Need unclear"));
-      const peak = span("peak", "stress peak ");
+      if (e.confirmed) li.append(span("need confirmed", `${name(e.confirmed)}, you confirmed`));
+      else if (e.need) li.append(span("need", `Guess: ${name(e.need)}, ${Math.round(e.need_conf * 100)}% sure`));
+      else li.append(span("need", "No clear guess"));
+      const peak = span("peak", "peak ");
       const b = document.createElement("b");
       b.textContent = e.peak_stress;
       peak.append(b);
@@ -76,6 +77,11 @@
       today.open = d.episode || null;
       renderToday(null, lastSummary || { count: 0, crying_minutes: 0, avg_stress: 0 });
     }
+  });
+
+  document.addEventListener("bt:stopped", () => {
+    today.open = null;
+    renderToday(null, lastSummary || { count: 0, crying_minutes: 0, avg_stress: 0 });
   });
 
   loadToday();

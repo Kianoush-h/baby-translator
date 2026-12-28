@@ -101,9 +101,12 @@ boxes. No gradients, no shadows, no icons.
 | File | Shows |
 | --- | --- |
 | [phone-dark-first-run.png](screenshots/phone-dark-first-run.png) | 390 px, dark, first run: explanation above Start, cards two by two, bottom bar |
-| [phone-light-crying.png](screenshots/phone-light-crying.png) | 390 px, light, listening and crying: best guess with confidence and learning progress |
-| [laptop-light-first-run.png](screenshots/laptop-light-first-run.png) | 1280 px, light, first run: controls in flow, four cards in a row |
-| [laptop-dark-crying.png](screenshots/laptop-dark-crying.png) | 1280 px, dark, crying: feedback buttons, focusable 44 px targets |
+| [phone-light-crying.png](screenshots/phone-light-crying.png) | 390 px, light, crying: Cry intensity card with its hint, best guess with confidence and learning progress |
+| [laptop-light-first-run.png](screenshots/laptop-light-first-run.png) | 1280 px, light, first run: controls in flow, four cards, Today, one-tap moments, alerts |
+| [laptop-dark-crying.png](screenshots/laptop-dark-crying.png) | 1280 px, dark, crying: Today summary and episode rows while a cry is in progress |
+
+Taken on the merged app (second pass, below); the episode rows and the open
+cry are synthetic frames through the client's own handlers.
 
 ## Left for the next round
 
@@ -111,3 +114,31 @@ boxes. No gradients, no shadows, no icons.
 - The Stop button keeps the secondary style while listening; a parent who wants to stop looks for the big button first.
 - The chart has no text alternative for its values beyond the cards; a screen reader gets the cards only.
 - The quiet threshold (-50 dBFS) is a guess until checked on a real phone microphone.
+
+## Second pass on the merged app
+
+28 December 2026, branch round1/usability-2 from round1/merge (usability,
+features, robustness, accuracy). Same method: measured live at 390 x 844 and
+1280 x 800, light and dark.
+
+| # | Area | Before | After |
+| --- | --- | --- | --- |
+| 17 | Honesty | Card headed "Stress", no hint; docs/STRESS.md measures pain vs no-pain at AUC 0.61, so the number is a cry-intensity meter, not a pain or stress measure | Card headed "Cry intensity" with the hint "How loud, high, rough and constant the cry has been over 30 s. Not a measure of pain." Subtitle, first-run text, chart legend, chart label, screen-reader announcement, Today summary and rows all say intensity. The protocol field, ids and docs/STRESS.md are unchanged |
+| 18 | Honesty | Mood hint "Over the last 30 seconds" | "How worked up the cry sounds, over the last 30 seconds" (the mood follows the arousal) |
+| 19 | Today | Summary "Crying now, 20 s · No cries yet today." while a cry is in progress; "Crying now" stayed after Stop | "Crying now, 20 s. The first cry today." or "Crying now, 20 s. Earlier today: 3 cries, 3 min in all, peak intensity 62 on average."; idle "Today: 3 cries, …"; Stop clears the open cry (app.js sends bt:stopped, features.js listens) |
+| 20 | Today | Rows wrapped into four lines at 390 px: "11:31 PM / 21 s / Need unclear / stress peak / 69" | Under 600 px: time, length and "peak 69" on one line, the guess on the line under; four columns on wide screens. "Need unclear" is "No clear guess", "Hungry? 62%" is "Guess: Hungry, 62% sure", "Tired (you confirmed)" is "Tired, you confirmed" |
+| 21 | Night | CSV link focus ring hard-coded #93c5fd (1.63:1 on the light page, invisible in dark) | var(--focus): 5.25:1 light, 10.75:1 dark |
+| 22 | Screen reader | Alert checkboxes labelled only by wrapping | Explicit for/id on both |
+| 23 | Look | Today and Alerts sections at 12 px radius, the other sections at 8 px | All sections 8 px; only the four cards keep 12 px |
+
+Checked and left as they are: one-tap moment buttons (44 px, plain words,
+accent on card 5.81:1 light, 8.87:1 dark), the confirmation panel naming the
+cry ("The cry at 12:06 AM, 21 s."), the CSV button (44 px, accent text), the
+alert status sentences, the confirmed-row green (#15803d on white 5.02:1,
+#8bd6a0 on the dark card 9.00:1), the peak number in the intensity violet
+(5.70:1 light, 7.45:1 dark).
+
+| Viewport | Horizontal overflow | Text under 14 px | Targets under 44 px | Inputs without a label |
+| --- | --- | --- | --- | --- |
+| 390 x 844, light and dark, idle and crying | none | none | none (four 24 px checkboxes inside 44 px label rows) | none |
+| 1280 x 800, light and dark, idle and crying | none | none | none | none |

@@ -190,6 +190,7 @@ function stop(message = "Microphone off. Press Start to begin.") {
   ui.stop.disabled = true;
   ui.start.disabled = false;
   setStatus(message);
+  document.dispatchEvent(new CustomEvent("bt:stopped"));   // features.js clears "Crying now"
 }
 
 function resample(samples, from, to) {
@@ -209,7 +210,7 @@ function render(a) {
   ui.cryHint.textContent = cryText(a);
   if (a.crying !== lastAnnounced) {      // screen readers hear the Crying card only when it changes
     lastAnnounced = a.crying;
-    ui.announce.textContent = a.crying ? `Crying. Mood ${label(a.mood)}, stress ${a.stress}.` : "Not crying now.";
+    ui.announce.textContent = a.crying ? `Crying. Mood ${label(a.mood)}, intensity ${a.stress}.` : "Not crying now.";
   }
   ui.cardCry.classList.toggle("active", a.crying);
   if (a.crying && a.need) {
