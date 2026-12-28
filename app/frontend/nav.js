@@ -160,7 +160,7 @@
         G.fromTo(sheet, drawer ? { xPercent: 100, yPercent: 0 } : { yPercent: 100, xPercent: 0 }, { xPercent: 0, yPercent: 0, duration: 0.32, ease: "power3.out", onComplete: () => { sheet.style.transform = ""; } });
         if (scrim) G.fromTo(scrim, { opacity: 0 }, { opacity: 1, duration: 0.2, onComplete: () => { scrim.style.opacity = ""; } });
       }
-      const focusTarget = sheet.querySelector(".sheet-pane:not([hidden]) [autofocus]") || el("sheet-close");
+      const focusTarget = sheet.querySelector(".sheet-pane:not([hidden]) [data-autofocus]") || el("sheet-close");
       if (focusTarget) setTimeout(() => focusTarget.focus({ preventScroll: true }), 0);
       emit("bt:sheet", { id, open: true });
     }
