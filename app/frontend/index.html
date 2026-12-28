@@ -30,6 +30,7 @@
         <h2>Need</h2>
         <p class="value" id="need">—</p>
         <p class="hint" id="need-hint">Shown while a cry is detected</p>
+        <p class="hint" id="context-known"></p>
       </article>
       <article class="card" id="card-mood">
         <h2>Mood</h2>
@@ -41,6 +42,34 @@
         <p class="value"><span id="stress">0</span><span class="unit">/100</span></p>
         <div class="bar"><div id="stress-bar" class="fill"></div></div>
       </article>
+    </section>
+
+    <section class="context">
+      <h2>About your baby</h2>
+      <p class="hint">Optional. The model uses these next to the sound; it learns how much they matter from confirmations.</p>
+      <div class="fields">
+        <label>Age <input id="age_months" type="number" min="0" max="36" step="0.5" inputmode="decimal"> months</label>
+        <label>Last feed <input id="hours_since_feed" type="number" min="0" max="24" step="0.25" inputmode="decimal"> h ago</label>
+        <label>Awake for <input id="hours_awake" type="number" min="0" max="24" step="0.25" inputmode="decimal"> h</label>
+        <label>Diaper changed <input id="hours_since_diaper" type="number" min="0" max="24" step="0.25" inputmode="decimal"> h ago</label>
+        <label class="check"><input id="asleep" type="checkbox"> Asleep now</label>
+        <label class="check"><input id="teething_or_vaccine" type="checkbox"> Teething or vaccination today</label>
+      </div>
+    </section>
+
+    <section class="feedback" id="feedback" hidden>
+      <h2>What did your baby want?</h2>
+      <p class="hint">One tap teaches the model. The last few seconds of the cry are saved with your answer.</p>
+      <div class="choices">
+        <button data-answer="hungry">Hungry</button>
+        <button data-answer="tired">Tired</button>
+        <button data-answer="discomfort">Discomfort</button>
+        <button data-answer="pain">Pain</button>
+        <button data-answer="burping">Burping</button>
+        <button data-answer="lonely">Wanted company</button>
+        <button data-answer="unknown" class="secondary">Not sure</button>
+      </div>
+      <p class="hint" id="feedback-status"></p>
     </section>
 
     <section class="history">

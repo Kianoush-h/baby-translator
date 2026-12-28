@@ -5,10 +5,14 @@ Protocol
   mono, 16 kHz, one second per frame.
 - The server answers each frame with one JSON object (see pipeline.Analysis).
 - A text frame "reset" clears the history for that connection.
+- A text frame "context <json>" sets the parent context (see context.Context).
+- A text frame "feedback <reason>" stores what the baby actually wanted, with
+  the context, the last distribution and the last few seconds of audio.
 """
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -17,10 +21,12 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
+from .feedback import FeedbackStore
 from .pipeline import Pipeline
 
 SAMPLE_RATE = 16000
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
+FEEDBACK = FeedbackStore(Path(__file__).resolve().parents[3] / "data" / "feedback")
 
 app = FastAPI(title="Baby Translator", version=__version__)
 
@@ -34,6 +40,7 @@ def health() -> dict:
 async def analyse(ws: WebSocket) -> None:
     await ws.accept()
     pipeline = Pipeline(sr=SAMPLE_RATE)
+    last_dist: dict[str, float] = {}
     try:
         while True:
             message = await ws.receive()
@@ -42,6 +49,18 @@ async def analyse(ws: WebSocket) -> None:
             if (text := message.get("text")) is not None:
                 if text == "reset":
                     pipeline = Pipeline(sr=SAMPLE_RATE)
+                elif text.startswith("context "):
+                    try:
+                        pipeline.set_context(json.loads(text[8:]))
+                    except json.JSONDecodeError:
+                        pass
+                elif text.startswith("feedback "):
+                    try:
+                        FEEDBACK.save(text[9:].strip(), pipeline.context, last_dist,
+                                      pipeline.recent_audio(), SAMPLE_RATE)
+                        await ws.send_json({"feedback": "saved", "count": FEEDBACK.count()})
+                    except ValueError:
+                        await ws.send_json({"feedback": "rejected"})
                 continue
             data = message.get("bytes")
             if not data:
@@ -49,7 +68,10 @@ async def analyse(ws: WebSocket) -> None:
             audio = np.frombuffer(data, dtype="<f4")
             if audio.size < SAMPLE_RATE // 4:
                 continue
-            await ws.send_json(pipeline.analyse(audio).to_dict())
+            result = pipeline.analyse(audio)
+            if result.need_dist:
+                last_dist = result.need_dist
+            await ws.send_json(result.to_dict())
     except WebSocketDisconnect:
         pass
 

@@ -9,14 +9,42 @@ const ui = {
   need: el("need"), needHint: el("need-hint"),
   mood: el("mood"), stress: el("stress"), stressBar: el("stress-bar"),
   level: el("level"), pitch: el("pitch"), dist: el("dist"),
-  chart: el("chart"),
+  chart: el("chart"), contextKnown: el("context-known"),
+  feedback: el("feedback"), feedbackStatus: el("feedback-status"),
 };
+const CONTEXT_FIELDS = ["age_months", "hours_since_feed", "hours_awake", "hours_since_diaper"];
+let feedbackCount = 0;
 
 let audioContext, stream, socket, workletNode;
 const history = [];
 
 ui.start.addEventListener("click", start);
 ui.stop.addEventListener("click", stop);
+for (const id of [...CONTEXT_FIELDS, "asleep", "teething_or_vaccine"]) {
+  el(id).addEventListener("change", sendContext);
+}
+ui.feedback.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => sendFeedback(b.dataset.answer)));
+
+function readContext() {
+  const ctx = {};
+  for (const id of CONTEXT_FIELDS) {
+    const v = el(id).value;
+    ctx[id] = v === "" ? null : Number(v);
+  }
+  if (el("asleep").checked) ctx.hours_awake = 0;
+  ctx.teething_or_vaccine = el("teething_or_vaccine").checked;
+  return ctx;
+}
+
+function sendContext() {
+  if (socket && socket.readyState === WebSocket.OPEN) socket.send("context " + JSON.stringify(readContext()));
+}
+
+function sendFeedback(answer) {
+  if (!socket || socket.readyState !== WebSocket.OPEN) return;
+  socket.send("feedback " + answer);
+  ui.feedbackStatus.textContent = "Saving…";
+}
 
 async function start() {
   ui.start.disabled = true;
@@ -36,8 +64,16 @@ async function start() {
 
   socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
   socket.binaryType = "arraybuffer";
-  socket.onopen = () => setStatus(`Listening at ${audioContext.sampleRate} Hz`);
-  socket.onmessage = (event) => render(JSON.parse(event.data));
+  socket.onopen = () => { setStatus(`Listening at ${audioContext.sampleRate} Hz`); sendContext(); };
+  socket.onmessage = (event) => {
+    const data = JSON.parse(event.data);
+    if (data.feedback) {
+      feedbackCount = data.count || feedbackCount;
+      ui.feedbackStatus.textContent = data.feedback === "saved" ? `Saved. ${feedbackCount} confirmation${feedbackCount === 1 ? "" : "s"} so far.` : "Not saved.";
+      return;
+    }
+    render(data);
+  };
   socket.onclose = () => { if (stream) setStatus("Connection closed."); };
   socket.onerror = () => setStatus("Could not reach the analysis server.");
 
@@ -87,6 +123,8 @@ function render(a) {
     ui.need.textContent = "—";
     ui.needHint.textContent = "Shown while a cry is detected";
   }
+  ui.contextKnown.textContent = (a.context_known || []).join(" · ");
+  if (a.crying) ui.feedback.hidden = false;
   ui.mood.textContent = label(a.mood);
   ui.stress.textContent = a.stress;
   ui.stressBar.style.width = `${a.stress}%`;
@@ -121,6 +159,7 @@ function drawChart() {
 }
 
 function label(key) {
+  if (key === "lonely") return "Wants company";
   return key ? key.charAt(0).toUpperCase() + key.slice(1) : "—";
 }
 

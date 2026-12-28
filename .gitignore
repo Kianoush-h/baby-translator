@@ -34,3 +34,5 @@ Thumbs.db
 .env.*
 !data/manifests/
 data/manifests/*windows*
+!data/manifests/
+data/feedback/

@@ -14,9 +14,8 @@ from typing import Protocol
 
 import numpy as np
 
+from .context import REASONS, Context
 from .features import WindowFeatures, extract
-
-REASONS = ("hungry", "pain", "tired", "discomfort", "burping")
 
 
 @dataclass
@@ -31,6 +30,7 @@ class Analysis:
     stress: int
     level_db: float
     f0_hz: float
+    context_known: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -41,7 +41,7 @@ class Detector(Protocol):
 
 
 class ReasonClassifier(Protocol):
-    def distribution(self, audio: np.ndarray, sr: int) -> dict[str, float]: ...
+    def distribution(self, audio: np.ndarray, sr: int, context: np.ndarray) -> dict[str, float]: ...
 
 
 class HeuristicDetector:
@@ -63,7 +63,7 @@ class HeuristicDetector:
 class UnknownReason:
     """Placeholder until the reason model is wired in (issue #6)."""
 
-    def distribution(self, audio: np.ndarray, sr: int) -> dict[str, float]:
+    def distribution(self, audio: np.ndarray, sr: int, context: np.ndarray) -> dict[str, float]:
         return {r: 1.0 / len(REASONS) for r in REASONS}
 
 
@@ -114,12 +114,22 @@ class Pipeline:
         self.reasons = reasons or UnknownReason()
         self.stress = StressEstimator()
         self.cry_threshold = cry_threshold
+        self.context = Context()
         self._probs: deque = deque(maxlen=smooth)
+        self._recent: deque = deque(maxlen=5)   # last five windows of audio
         self._t = 0.0
+
+    def set_context(self, data: dict) -> None:
+        self.context = Context.from_dict(data)
+
+    def recent_audio(self) -> np.ndarray:
+        """The last few seconds heard, for a confirmation record."""
+        return np.concatenate(list(self._recent)) if self._recent else np.zeros(0, dtype=np.float32)
 
     def analyse(self, audio: np.ndarray) -> Analysis:
         audio = np.asarray(audio, dtype=np.float32)
         self._t += len(audio) / self.sr
+        self._recent.append(audio)
         feats = extract(audio, self.sr)
         p = self.detector.cry_probability(audio, self.sr, feats)
         self._probs.append(p)
@@ -127,10 +137,10 @@ class Pipeline:
         crying = p_smooth >= self.cry_threshold
         stress, mood = self.stress.update(crying, feats)
         if crying:
-            dist = self.reasons.distribution(audio, self.sr)
+            dist = self.reasons.distribution(audio, self.sr, self.context.features())
             need = max(dist, key=dist.get)
             conf = dist[need]
-            if conf < 0.35:
+            if conf < 0.3:
                 need = None
         else:
             dist, need, conf = {}, None, 0.0
@@ -140,6 +150,7 @@ class Pipeline:
             need_dist={k: round(v, 3) for k, v in dist.items()},
             mood=mood, stress=stress,
             level_db=round(feats.rms_db, 1), f0_hz=round(feats.f0_hz),
+            context_known=self.context.known(),
         )
 
 

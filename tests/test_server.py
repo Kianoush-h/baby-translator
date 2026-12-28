@@ -40,3 +40,23 @@ def test_tiny_frames_are_ignored():
         ws.send_bytes(np.zeros(100, dtype="<f4").tobytes())
         ws.send_bytes(cry_like().astype("<f4").tobytes())
         assert ws.receive_json()["t"] == 1.0
+
+
+def test_context_frame_is_echoed_and_feedback_is_stored(tmp_path, monkeypatch):
+    from babytranslator import server
+    from babytranslator.feedback import FeedbackStore
+    monkeypatch.setattr(server, "FEEDBACK", FeedbackStore(tmp_path))
+    with client.websocket_connect("/ws") as ws:
+        ws.send_text('context {"hours_since_feed": 4, "age_months": 2}')
+        for _ in range(4):
+            ws.send_bytes(cry_like().astype("<f4").tobytes())
+            result = ws.receive_json()
+        assert result["crying"] is True
+        assert "4 h since the last feed" in result["context_known"]
+        ws.send_text("feedback hungry")
+        assert ws.receive_json() == {"feedback": "saved", "count": 1}
+        ws.send_text("feedback nonsense")
+        assert ws.receive_json() == {"feedback": "rejected"}
+    records = list(tmp_path.glob("*.jsonl"))
+    assert len(records) == 1
+    assert len(list(tmp_path.glob("*.wav"))) == 1

@@ -58,7 +58,7 @@ def test_cry_like_tone_is_detected_and_raises_stress():
     assert result.cry_prob > 0.5
     assert result.stress > 20
     assert result.mood in {"fussy", "distressed"}
-    assert set(result.need_dist) == {"hungry", "pain", "tired", "discomfort", "burping"}
+    assert set(result.need_dist) == {"hungry", "tired", "discomfort", "pain", "burping", "lonely"}
 
 
 def test_stress_falls_back_after_the_cry_stops():
