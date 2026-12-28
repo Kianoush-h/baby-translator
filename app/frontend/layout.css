@@ -84,7 +84,7 @@ body[data-tab="today"], body[data-tab="baby"], body[data-tab="settings"] { --doc
 .hero .ind-cry .hint, .hero .ind-stress .hint { text-align: center; }
 .hero .ind-mood { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .mood-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; }
-.pill.mood { padding: 6px 12px 6px 10px; min-height: 44px; gap: 8px; }
+.pill.mood { padding: 6px 12px 6px 10px; min-height: 44px; gap: 8px; justify-self: start; }
 .pill.mood .value { font-size: 1.125rem; margin: 0; }
 .pill.mood .shape { width: 12px; height: 12px; flex: none; border-radius: 50%; background: var(--accent); }
 .pill.mood[data-mood="fussy"] .shape { border-radius: 2px; background: var(--amber); }
@@ -127,7 +127,13 @@ body[data-tab="today"], body[data-tab="baby"], body[data-tab="settings"] { --doc
 .chart-box.chart-strip:empty::after { content: "The day's cries will appear here as blocks."; }
 .episodes-card .episodes { margin-top: 0; }
 .episodes li { min-height: 44px; }
+/* The right column is 230 to 330 px wide on laptops, too narrow for style.css's three-column row
+   from 560 px up, so the list keeps its stacked phone layout at every width. */
+.episodes-card .episodes li { grid-template-columns: 5.5em minmax(0, 1fr); }
+.episodes-card .episodes .peak { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
+.episodes-card .episodes .need { grid-column: 1 / -1; grid-row: 3; }
 .episodes-card .export { margin-top: 12px; }
+.episodes-card .export .button { display: flex; width: 100%; min-width: 0; text-align: center; }
 
 /* Baby and Settings: flat cards; the Settings "Try it" row. */
 .fields input.name { width: 100%; min-height: 44px; padding: 8px 12px; font: inherit; font-size: 1.5rem; font-weight: 700; color: var(--fg); background: var(--card); border: 1px solid var(--border); border-radius: 8px; }

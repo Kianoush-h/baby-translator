@@ -279,3 +279,65 @@ probability stayed near 45 percent.
 - Play through the speakers was not checked in emulation (headless Chromium has no sound output); the frame path was.
 - The mood marker sits at the centre of its segment; a finer position would need an arousal value the server does not send.
 - The old screenshots above this section show the previous page.
+
+## Round 3, layout
+
+28 December 2026, branch round3/layout, issue #44. The page became four
+tabs (Live, Today, Baby, Settings) over the same element ids, following
+[docs/design/SPEC.md](design/SPEC.md). This section covers the shell only:
+the charts (round3/charts) and the tokens, icons, motion and Baby content
+(round3/polish) are documented by their own branches.
+
+### What changed
+
+| Before | After |
+| --- | --- |
+| One long page: header, strip, four indicator cards, question, chart, then the side column with Today, samples, context, alerts, phone, details | Four panels; one visible at a time. `#live`, `#today`, `#baby` and `#settings` in the URL hash, the last tab in `localStorage` `bt.tab` |
+| Start and Stop fixed at the bottom on phones, in the header on laptops | A dock (`#dock`) fixed above the tab bar on phones: Start 52 px on Live, a 44 px row with the status pill on the other tabs; in the sidebar under the pill on laptops |
+| Four indicator cards in a grid | One hero card: ring and intensity arc side by side, the mood pill with the scale, the best guess with a "Why?" disclosure holding the six bars and the context line |
+| Samples, context and settings in the side column | The samples in a sheet opened from "Test with a sample" (Live) and "Try it without a baby" (Settings); context on Baby; alerts, phone, privacy, details and about on Settings |
+| The question panel in the page flow | The same `#feedback` panel inside a sheet; features.js keeps toggling its `hidden` attribute and nav.js opens or closes the sheet from a MutationObserver |
+
+Files: `index.html` (every id of SPEC.md section 5 once, the chart
+containers `chart-strip`, `chart-day`, `chart-reasons`, `chart-intensity`,
+`chart-week` and `episode-detail` left empty, the `polish:baby` and
+`polish:settings` markers), `nav.js`, `layout.css`, `sw.js` (the new shell
+files; the ones other branches add are cached one by one so a missing file
+does not fail the install). Nothing in app.js, dashboard.js, features.js,
+samples.js or style.css changed.
+
+### Shell contract
+
+- `window.nav = { go(tab), current(), openSheet(id, {title, back}), closeSheet(), confirm({title, text, ok, danger}), sheet(), on(event, fn) }`.
+- Events on `document`: `bt:tab` with `detail.tab` (and `detail.from`); `bt:sheet` with `detail.id` and `detail.open`.
+- One dialog `#sheet` (`role="dialog"`, `aria-modal`, labelled by `#sheet-title`) holds four panes: `#sheet-episode` (body `#episode-detail`), `#sheet-samples` (holds `#samples`), `#sheet-feedback` (holds `#feedback`), `#sheet-confirm` (`#confirm-text`, `#confirm-ok`, `#confirm-cancel`). Bottom sheet under 960 px (24 px corners, handle, swipe down), right drawer 420 px from 960 px. Escape, the Close button and the scrim close it; focus moves to Close on open and back to the opener on close; Tab stays inside.
+- `data-go="today"` on any element switches tab; `data-sheet="sheet-samples"` opens a sheet; `data-scroll="chart-day"` on the stat tiles scrolls to a chart.
+- `#today-mirror` on Live is kept equal to `#today-summary` by a MutationObserver.
+- The status pill and the status sentence are single elements that nav.js moves between slots: pill in the header on Live (phones), in the dock on the other tabs, in the sidebar on laptops; sentence under the explanation on Live (phones) or in the sidebar.
+
+### Measurements
+
+Checked live on 28 December with the CLAP detector and a cry sample sent from the samples sheet.
+
+| Check | Result |
+| --- | --- |
+| Horizontal overflow at 375, 390, 412, 760, 960 and 1280 px, four tabs, light and dark | None after two fixes: the CSV button is full width in the narrow right column, and the episode rows keep their stacked layout at every width (style.css's three-column row needs 330 px) |
+| Targets under 44 px | None among visible buttons, tabs, rows, links and summaries at 390 and 1280 px (the switch inputs are 1 px by design; their labels are 44 px) |
+| Text under 16 px | None in HTML text. The "0" and "100" labels inside the intensity arc are SVG text at 11 viewBox units (about 14 px rendered); they belong to style.css and are listed for the polish branch |
+| Tab switching | Click, hash change, back button, arrow keys, Home and End; `bt:tab` fires once per change; the canvases redraw when Live returns |
+| Sample from Settings | "Try it without a baby" opens the sheet; "Send" drives the pill to Listening, the status to "Listening to the sample, not the microphone." and the ring to Yes; when the cry ends the question sheet replaces the samples sheet, the row appears on Today and the Live mirror reads "Today: 1 cry, 0.1 min in all, peak intensity 57 on average." |
+| Sheet from Today | `nav.openSheet("sheet-episode", {title, back})` shows the drawer at 420 px on laptops with the back arrow; the row handler itself belongs to charts.js |
+| Laptop 1280 x 800 | Sidebar 232 px; on Live the hero, strip and 30 s chart fill the left column, quick actions and the Today mirror the right; the 30 s chart ends at 1153 px, so it is below the fold (the spec allows only the quick actions' second row there; the hero is 500 px tall with the four hints, to be tightened by the polish branch) |
+
+### Screenshots
+
+| File | Shows |
+| --- | --- |
+| [r3-live-390.png](screenshots/r3-live-390.png) | 390 px, light, Live: header with the pill, explanation, hero, dock with Start 52 px, tab bar |
+| [r3-today-1280.png](screenshots/r3-today-1280.png) | 1280 px, light, Today: sidebar, stat tiles, the five empty chart containers and the cry list after one sample |
+
+### Left for the next round
+
+- The hero on laptops is taller than the sketch; the four hints and the "Why?" row push the 30 s chart below 800 px.
+- The samples sheet covers the gauges while a sample runs on phones; the sample keeps running after the sheet is closed, and the status line says so.
+- Focus moves into the sheet after the slide-in, not before; under reduced motion it moves at once.

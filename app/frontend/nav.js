@@ -48,7 +48,8 @@
       if (panel) {
         if (on) {
           panel.hidden = false;
-          if (was && was !== tab && !reduced()) tween(panel, { autoAlpha: 1, y: 0, duration: 0.2, startAt: { autoAlpha: 0, y: 8 }, clearProps: "transform,opacity,visibility" }, 0.2);
+          // No clearProps here or below: GSAP's clearProps blurs the focused element in Chromium.
+          if (was && was !== tab && !reduced()) tween(panel, { autoAlpha: 1, y: 0, duration: 0.2, startAt: { autoAlpha: 0, y: 8 }, onComplete: () => { panel.style.transform = ""; panel.style.opacity = ""; panel.style.visibility = ""; } }, 0.2);
         } else {
           panel.hidden = true;
         }
@@ -156,8 +157,8 @@
       if (!reduced() && window.gsap) {
         const G = window.gsap;
         const drawer = laptop.matches;
-        G.fromTo(sheet, drawer ? { xPercent: 100, yPercent: 0 } : { yPercent: 100, xPercent: 0 }, { xPercent: 0, yPercent: 0, duration: 0.32, ease: "power3.out", clearProps: "transform" });
-        if (scrim) G.fromTo(scrim, { opacity: 0 }, { opacity: 1, duration: 0.2, clearProps: "opacity" });
+        G.fromTo(sheet, drawer ? { xPercent: 100, yPercent: 0 } : { yPercent: 100, xPercent: 0 }, { xPercent: 0, yPercent: 0, duration: 0.32, ease: "power3.out", onComplete: () => { sheet.style.transform = ""; } });
+        if (scrim) G.fromTo(scrim, { opacity: 0 }, { opacity: 1, duration: 0.2, onComplete: () => { scrim.style.opacity = ""; } });
       }
       const focusTarget = sheet.querySelector(".sheet-pane:not([hidden]) [autofocus]") || el("sheet-close");
       if (focusTarget) setTimeout(() => focusTarget.focus({ preventScroll: true }), 0);
@@ -188,8 +189,9 @@
     if (openId === "sheet-confirm" && confirmReject) { const r = confirmReject; confirmReject = null; r(); }
     if (!reduced() && window.gsap) {
       const G = window.gsap;
-      closing = G.to(sheet, laptop.matches ? { xPercent: 100 } : { yPercent: 100 }, { duration: 0.22, ease: "power2.in", onComplete: () => { closing = null; G.set(sheet, { clearProps: "transform" }); finishClose(); } });
-      if (scrim) G.to(scrim, { opacity: 0, duration: 0.2, clearProps: "opacity" });
+      const away = laptop.matches ? { xPercent: 100 } : { yPercent: 100 };
+      closing = G.to(sheet, Object.assign(away, { duration: 0.22, ease: "power2.in", onComplete: () => { closing = null; sheet.style.transform = ""; finishClose(); } }));
+      if (scrim) G.to(scrim, { opacity: 0, duration: 0.2, onComplete: () => { scrim.style.opacity = ""; } });
     } else {
       finishClose();
     }
