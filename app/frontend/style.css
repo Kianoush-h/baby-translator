@@ -76,3 +76,17 @@ td { padding: 6px 0; font-variant-numeric: tabular-nums; }
 .choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .choices button { background: var(--card); color: var(--accent); }
 .choices button.secondary { border-color: var(--line); color: var(--muted); }
+
+/* features: today list */
+.today { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; }
+.today h2 { margin: 0 0 10px; font-size: 1rem; }
+.episodes { list-style: none; padding: 0; margin: 10px 0 0; }
+.episodes li { display: grid; grid-template-columns: 4.5em 5em 1fr auto; gap: 8px 12px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.episodes li:first-child { border-top: 0; }
+.episodes .when { font-weight: 600; }
+.episodes .dur, .episodes .peak { color: var(--muted); font-size: 0.9rem; }
+.episodes .need.confirmed { color: var(--ok); }
+.episodes .peak b { color: var(--stress); font-weight: 600; }
+.today .now { color: var(--cry); font-weight: 600; }
+@media (max-width: 480px) { .episodes li { grid-template-columns: 4.5em 1fr auto; } .episodes .dur { grid-column: 2; } }
+/* end features: today list */

@@ -67,6 +67,8 @@ async function start() {
   socket.onopen = () => { setStatus(`Listening at ${audioContext.sampleRate} Hz`); sendContext(); };
   socket.onmessage = (event) => {
     const data = JSON.parse(event.data);
+    document.dispatchEvent(new CustomEvent("bt:message", { detail: data }));   // features.js listens
+    if (data.episodes) return;                                                  // rendered by features.js
     if (data.feedback) {
       feedbackCount = data.count || feedbackCount;
       if (data.learning) ui.learning.textContent = learningText(data.learning);

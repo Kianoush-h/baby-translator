@@ -8,6 +8,9 @@ Protocol
 - A text frame "context <json>" sets the parent context (see context.Context).
 - A text frame "feedback <reason>" stores what the baby actually wanted, with
   the context, the last distribution and the last few seconds of audio.
+- Each analysis carries "episode": the open cry episode (id, seconds) or null.
+  When an episode closes the server sends {"episodes": [...], "closed": {...},
+  "summary": {...}}; GET /api/episodes returns the same for today.
 """
 
 from __future__ import annotations
@@ -22,6 +25,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from .detectors import make_detector
+from .episodes import EpisodeStore, EpisodeTracker
 from .feedback import FeedbackStore
 from .pipeline import Pipeline
 from .reasons import PersonalReasonModel
@@ -31,6 +35,7 @@ FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 ROOT = Path(__file__).resolve().parents[3]
 FEEDBACK = FeedbackStore(ROOT / "data" / "feedback")
 REASONS = PersonalReasonModel(FEEDBACK, ROOT / "models" / "reason" / "reason_head.joblib")
+EPISODES = EpisodeStore()               # closed cry episodes of this process
 
 app = FastAPI(title="Baby Translator", version=__version__)
 DETECTOR = make_detector()          # shared across connections, loaded once
@@ -46,10 +51,20 @@ def health() -> dict:
             "detector": type(DETECTOR).__name__, "learning": REASONS.status()}
 
 
+@app.get("/api/episodes")
+def episodes() -> dict:
+    return {"day": EPISODES.summary()["day"], "episodes": EPISODES.today(), "summary": EPISODES.summary()}
+
+
+def episodes_message(closed) -> dict:
+    return {"episodes": EPISODES.today(), "closed": closed.to_dict(), "summary": EPISODES.summary()}
+
+
 @app.websocket("/ws")
 async def analyse(ws: WebSocket) -> None:
     await ws.accept()
     pipeline = new_pipeline()
+    tracker = EpisodeTracker(EPISODES)
     last_dist: dict[str, float] = {}
     try:
         while True:
@@ -58,7 +73,9 @@ async def analyse(ws: WebSocket) -> None:
                 break
             if (text := message.get("text")) is not None:
                 if text == "reset":
+                    tracker.flush()
                     pipeline = new_pipeline()
+                    tracker = EpisodeTracker(EPISODES)
                 elif text.startswith("context "):
                     try:
                         pipeline.set_context(json.loads(text[8:]))
@@ -83,9 +100,15 @@ async def analyse(ws: WebSocket) -> None:
             result = pipeline.analyse(audio)
             if result.need_dist:
                 last_dist = result.need_dist
-            await ws.send_json(result.to_dict())
+            closed = tracker.update(result, pipeline.context, audio.size / SAMPLE_RATE,
+                                    audio, pipeline.last_embedding())
+            await ws.send_json(result.to_dict() | {"episode": tracker.current()})
+            if closed is not None:
+                await ws.send_json(episodes_message(closed))
     except WebSocketDisconnect:
         pass
+    finally:
+        tracker.flush()
 
 
 @app.get("/")

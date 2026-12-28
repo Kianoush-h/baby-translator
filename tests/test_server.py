@@ -19,6 +19,7 @@ def test_index_and_assets_are_served():
     assert "Baby Translator" in client.get("/").text
     assert client.get("/app.js").status_code == 200
     assert client.get("/worklet.js").status_code == 200
+    assert client.get("/features.js").status_code == 200
 
 
 def test_websocket_returns_one_analysis_per_window():
@@ -65,3 +66,52 @@ def test_context_frame_is_echoed_and_feedback_is_stored(tmp_path, monkeypatch):
     records = list(tmp_path.glob("*.jsonl"))
     assert len(records) == 1
     assert len(list(tmp_path.glob("*.wav"))) == 1
+
+
+def fresh_episode_store(monkeypatch):
+    from babytranslator import server
+    from babytranslator.episodes import EpisodeStore
+    store = EpisodeStore()
+    monkeypatch.setattr(server, "EPISODES", store)
+    return store
+
+
+def stream(ws, windows):
+    """Send windows one by one; return the message that answered each."""
+    out = []
+    for w in windows:
+        ws.send_bytes(w.astype("<f4").tobytes())
+        out.append(ws.receive_json())
+    return out
+
+
+def test_episode_message_follows_a_cry_and_the_endpoint_lists_it(monkeypatch):
+    store = fresh_episode_store(monkeypatch)
+    assert client.get("/api/episodes").json() == {"day": store.summary()["day"], "episodes": [], "summary": store.summary()}
+    with client.websocket_connect("/ws") as ws:
+        ws.send_text('context {"hours_since_feed": 2}')
+        last = stream(ws, [cry_like()] * 4)[-1]
+        assert last["crying"] is True
+        assert last["episode"]["id"] == "e1" and last["episode"]["seconds"] >= 3
+        # the cry stops; after the 10 s gap one extra message closes the episode
+        messages = stream(ws, [silence()] * 14)
+        if not any("episodes" in m for m in messages):
+            messages.append(ws.receive_json())
+    closing = [m for m in messages if "episodes" in m]
+    assert len(closing) == 1
+    msg = closing[0]
+    assert msg["closed"]["id"] == "e1" and msg["closed"]["duration_s"] >= 3
+    assert msg["closed"]["context"]["hours_since_feed"] == 2
+    assert msg["episodes"][0] == msg["closed"]
+    assert msg["summary"]["count"] == 1
+    assert all(m["episode"] is None for m in messages[-3:] if "crying" in m)
+    body = client.get("/api/episodes").json()
+    assert body["episodes"][0]["id"] == "e1" and body["summary"]["count"] == 1
+
+
+def test_open_episode_is_stored_when_the_connection_ends(monkeypatch):
+    store = fresh_episode_store(monkeypatch)
+    with client.websocket_connect("/ws") as ws:
+        stream(ws, [cry_like()] * 3)
+    assert [e["id"] for e in store.today()] == ["e1"]
+    assert store.today()[0]["duration_s"] >= 2
