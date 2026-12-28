@@ -42,6 +42,15 @@ class FeedbackStore:
             fh.write(json.dumps(record) + "\n")
         return record
 
+    def records(self, day: str | None = None) -> list[dict]:
+        """Confirmations of one day (YYYYMMDD, default today), oldest first."""
+        day = day or time.strftime("%Y%m%d")
+        path = self.root / f"{day}.jsonl"
+        if not path.exists():
+            return []
+        with open(path, encoding="utf-8") as fh:
+            return [json.loads(line) for line in fh if line.strip()]
+
     def count(self) -> int:
         return sum(1 for f in self.root.glob("*.jsonl") for _ in open(f, encoding="utf-8")) \
             if self.root.exists() else 0

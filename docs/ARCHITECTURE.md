@@ -38,6 +38,7 @@ Browser (app/frontend)                      Server (app/backend)
 | --- | --- |
 | `GET /api/health` | Version, sample rate, detector class, learning status |
 | `GET /api/episodes` | Today's cry episodes for this server process, newest first, with the daily summary |
+| `GET /api/episodes.csv` | Download: today's episodes and confirmations as one CSV (`kind` column: `episode` or `confirmation`) |
 
 ## Cry episodes
 

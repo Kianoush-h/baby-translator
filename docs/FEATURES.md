@@ -7,6 +7,7 @@
 | Follow the last 30 seconds | Chart | Cry probability and stress |
 | Review today's cries | Today list | Time, duration, need guess or confirmed need, stress peak, newest first |
 | Read a daily summary | Today line | Number of cries, total crying minutes, average peak stress |
+| Download the day | Download today as CSV | `GET /api/episodes.csv`: one row per episode and per confirmation, with the context columns |
 | Tell the app about the baby | About your baby | Age, last feed, awake time, diaper change, teething; input features of the reason model |
 | Log a moment with one tap | Fed now, Fell asleep now, Woke up now, Diaper changed now | Timestamps kept in the browser (localStorage); hours since each are recomputed every minute and sent when they change. Typing hours in a field sets the moment; the teething flag clears the next day |
 | Be alerted when crying starts | Alerts | Opt-in, off by default. A notification when the page is in the background (needs the browser permission; without it nothing breaks), plus an optional soft two-note sound above the cry pitch range. At most one alert per 30 s |

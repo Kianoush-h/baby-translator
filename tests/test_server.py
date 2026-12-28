@@ -125,6 +125,30 @@ def test_bad_context_numbers_never_reach_the_episode_record_or_the_csv(monkeypat
     ep = store.today()[0]
     assert ep["context"]["hours_since_feed"] is None and ep["context"]["hours_awake"] is None
     assert ep["context"]["hours_since_diaper"] == 48.0 and ep["context"]["age_months"] is None
-    text = client.get("/api/episodes").text
+    text = client.get("/api/episodes").text + client.get("/api/episodes.csv").text
     for bad in ("NaN", "Infinity", "inf", "1e+308", "1e308"):
         assert bad not in text
+
+
+def test_csv_download_has_episodes_and_confirmations(tmp_path, monkeypatch):
+    from babytranslator import server
+    from babytranslator.feedback import FeedbackStore
+    from babytranslator.reasons import PersonalReasonModel
+    store = fresh_episode_store(monkeypatch)
+    feedback = FeedbackStore(tmp_path)
+    monkeypatch.setattr(server, "FEEDBACK", feedback)
+    monkeypatch.setattr(server, "REASONS", PersonalReasonModel(feedback))
+    empty = client.get("/api/episodes.csv")
+    assert empty.status_code == 200 and empty.headers["content-type"].startswith("text/csv")
+    assert empty.headers["content-disposition"].startswith('attachment; filename="baby-translator-')
+    assert empty.text.strip().startswith("kind,id,start,end,duration_s")
+    with client.websocket_connect("/ws") as ws:
+        ws.send_text('context {"age_months": 3}')
+        stream(ws, [cry_like()] * 3)
+        ws.send_text("feedback tired")
+        assert ws.receive_json()["feedback"] == "saved"
+    rows = client.get("/api/episodes.csv").text.strip().split("\n")
+    assert len(rows) == 3
+    assert rows[1].startswith("episode,e1,") and ",3.0," in rows[1]
+    assert rows[2].startswith("confirmation,") and ",tired,3.0," in rows[2]
+    assert store.today()[0]["id"] == "e1"

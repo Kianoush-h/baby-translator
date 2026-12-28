@@ -132,3 +132,12 @@ def test_csv_has_episode_and_confirmation_rows():
     assert lines[1].startswith(f"episode,{ep.id},") and ",hungry,0.5,hungry,2.0,,,,1" in lines[1]
     assert lines[2].startswith(f"confirmation,{ep.id},2026-12-27T10:15:00") and lines[2].endswith(",hungry,0.5,hungry,2,,,,0")
     assert store.csv([], day="1999-01-01").strip() == lines[0]
+
+
+def test_feedback_records_are_listed_per_day(tmp_path):
+    from babytranslator.feedback import FeedbackStore
+    store = FeedbackStore(tmp_path)
+    assert store.records() == []
+    store.save("hungry", Context(), {}, None, 16000)
+    assert [r["answer"] for r in store.records()] == ["hungry"]
+    assert store.records("19990101") == []

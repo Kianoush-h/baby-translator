@@ -10,7 +10,8 @@ Protocol
   the context, the last distribution and the last few seconds of audio.
 - Each analysis carries "episode": the open cry episode (id, seconds) or null.
   When an episode closes the server sends {"episodes": [...], "closed": {...},
-  "summary": {...}}; GET /api/episodes returns the same for today.
+  "summary": {...}}; GET /api/episodes returns the same for today and
+  GET /api/episodes.csv downloads today's episodes and confirmations.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
@@ -54,6 +55,15 @@ def health() -> dict:
 @app.get("/api/episodes")
 def episodes() -> dict:
     return {"day": EPISODES.summary()["day"], "episodes": EPISODES.today(), "summary": EPISODES.summary()}
+
+
+@app.get("/api/episodes.csv")
+def episodes_csv() -> Response:
+    """Today's episodes and confirmations as one CSV file (download)."""
+    day = EPISODES.summary()["day"]
+    text = EPISODES.csv(FEEDBACK.records(day.replace("-", "")), day)
+    return Response(text, media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="baby-translator-{day}.csv"'})
 
 
 def episodes_message(closed) -> dict:
