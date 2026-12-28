@@ -90,3 +90,10 @@ td { padding: 6px 0; font-variant-numeric: tabular-nums; }
 .today .now { color: var(--cry); font-weight: 600; }
 @media (max-width: 480px) { .episodes li { grid-template-columns: 4.5em 1fr auto; } .episodes .dur { grid-column: 2; } }
 /* end features: today list */
+
+/* features: context moments */
+.moments { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.moments button { background: var(--card); color: var(--accent); }
+.moments button.done { background: var(--accent); color: var(--accent-ink); }
+#moments-status { margin-bottom: 8px; }
+/* end features: context moments */

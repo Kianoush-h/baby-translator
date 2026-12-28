@@ -79,4 +79,99 @@
   });
 
   loadToday();
+
+  // ---- context moments: last feed, sleep and diaper change as timestamps ----
+  // Stored in localStorage; the hour fields are derived from them every minute
+  // and the context frame is sent whenever a derived value changes.
+  const MOMENTS_KEY = "bt.context";
+  const HOUR = 3600000;
+  const state = loadMoments();
+  let lastSent = "";
+
+  function loadMoments() {
+    try {
+      return Object.assign({ age_months: null, teething_day: null, fed_at: null, slept_at: null, woke_at: null, diaper_at: null },
+        JSON.parse(localStorage.getItem(MOMENTS_KEY) || "{}"));
+    } catch (err) {
+      return { age_months: null, teething_day: null, fed_at: null, slept_at: null, woke_at: null, diaper_at: null };
+    }
+  }
+
+  function saveMoments() {
+    try { localStorage.setItem(MOMENTS_KEY, JSON.stringify(state)); } catch (err) { /* private mode: keep in memory */ }
+  }
+
+  const dayKey = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  const hoursSince = (ts) => (ts ? Math.max(0, Math.round(((Date.now() - ts) / HOUR) * 10) / 10) : null);
+  const asleepNow = () => !!state.slept_at && (!state.woke_at || state.slept_at > state.woke_at);
+
+  function setField(id, value) {
+    const input = el(id);
+    if (!input) return;
+    input.value = value === null || value === undefined ? "" : String(value);
+  }
+
+  function applyMoments(force) {
+    if (state.teething_day && state.teething_day !== dayKey()) { state.teething_day = null; saveMoments(); }
+    const asleep = asleepNow();
+    setField("age_months", state.age_months);
+    setField("hours_since_feed", hoursSince(state.fed_at));
+    el("asleep").checked = asleep;
+    setField("hours_awake", asleep ? 0 : hoursSince(state.woke_at));
+    setField("hours_since_diaper", hoursSince(state.diaper_at));
+    el("teething_or_vaccine").checked = state.teething_day === dayKey();
+    const stamps = [];
+    if (state.fed_at) stamps.push(`Fed ${timeOf(state.fed_at)}`);
+    if (asleep) stamps.push(`Asleep since ${timeOf(state.slept_at)}`);
+    else if (state.woke_at) stamps.push(`Awake since ${timeOf(state.woke_at)}`);
+    if (state.diaper_at) stamps.push(`Diaper ${timeOf(state.diaper_at)}`);
+    el("moments-status").textContent = stamps.length ? stamps.join(" · ") : "Tap when it happens; the hours below update by themselves.";
+    document.querySelectorAll(".moments button").forEach((b) => {
+      b.classList.toggle("done", (b.dataset.moment === "slept" && asleep) || (b.dataset.moment === "woke" && !asleep && !!state.woke_at));
+    });
+    const frame = typeof readContext === "function" ? JSON.stringify(readContext()) : "";
+    if ((force || frame !== lastSent) && typeof sendContext === "function") {
+      lastSent = frame;
+      sendContext();
+    }
+  }
+
+  document.querySelectorAll(".moments button").forEach((b) => b.addEventListener("click", () => {
+    const now = Date.now();
+    const which = b.dataset.moment;
+    if (which === "fed") state.fed_at = now;
+    if (which === "slept") state.slept_at = now;
+    if (which === "woke") state.woke_at = now;
+    if (which === "diaper") state.diaper_at = now;
+    saveMoments();
+    applyMoments(true);
+  }));
+
+  // Manual edits remain the fallback: a typed number of hours sets the moment.
+  const fromHours = (id) => { const v = el(id).value; return v === "" ? null : Date.now() - Number(v) * HOUR; };
+  el("hours_since_feed").addEventListener("change", () => { state.fed_at = fromHours("hours_since_feed"); saveMoments(); applyMoments(true); });
+  el("hours_since_diaper").addEventListener("change", () => { state.diaper_at = fromHours("hours_since_diaper"); saveMoments(); applyMoments(true); });
+  el("hours_awake").addEventListener("change", () => {
+    state.woke_at = fromHours("hours_awake");
+    if (state.woke_at !== null && asleepNow()) state.slept_at = state.woke_at - 1;   // awake again
+    saveMoments(); applyMoments(true);
+  });
+  el("asleep").addEventListener("change", () => {
+    if (el("asleep").checked) state.slept_at = Date.now();
+    else state.woke_at = Date.now();
+    saveMoments(); applyMoments(true);
+  });
+  el("age_months").addEventListener("change", () => {
+    const v = el("age_months").value;
+    state.age_months = v === "" ? null : Number(v);
+    saveMoments(); applyMoments(true);
+  });
+  el("teething_or_vaccine").addEventListener("change", () => {
+    state.teething_day = el("teething_or_vaccine").checked ? dayKey() : null;
+    saveMoments(); applyMoments(true);
+  });
+
+  applyMoments(false);
+  setInterval(() => applyMoments(false), 60000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") applyMoments(false); });
 })();

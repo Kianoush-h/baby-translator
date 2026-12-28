@@ -56,6 +56,15 @@
     <section class="context">
       <h2>About your baby</h2>
       <p class="hint">Optional. The model uses these next to the sound; it learns how much they matter from confirmations.</p>
+      <!-- features: one-tap moments (features.js keeps the hours below up to date) -->
+      <div class="moments">
+        <button type="button" class="secondary" data-moment="fed">Fed now</button>
+        <button type="button" class="secondary" data-moment="slept">Fell asleep now</button>
+        <button type="button" class="secondary" data-moment="woke">Woke up now</button>
+        <button type="button" class="secondary" data-moment="diaper">Diaper changed now</button>
+      </div>
+      <p class="hint" id="moments-status">Tap when it happens; the hours below update by themselves.</p>
+      <!-- end features: one-tap moments -->
       <div class="fields">
         <label>Age <input id="age_months" type="number" min="0" max="36" step="0.5" inputmode="decimal"> months</label>
         <label>Last feed <input id="hours_since_feed" type="number" min="0" max="24" step="0.25" inputmode="decimal"> h ago</label>
