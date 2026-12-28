@@ -2,14 +2,17 @@
 
 ClapDetector scores a rolling window of recent audio with the CLAP model
 (laion/clap-htsat-unfused) zero-shot: the probability that the window sounds
-like a crying baby rather than any of the other prompts. In the evaluation it
-reached AUC 0.99 to 1.00 against hard negatives at 0.3 s per 5 s clip on CPU.
+like a crying baby rather than any of the other prompts. On hoyyu1 household
+negatives it reaches AUC 0.99 (research/detection-eval.md) at 0.3 s per 5 s
+clip on CPU.
 
 The weights are shared by every connection and loaded once (at server start,
 or on first use); the rolling buffer is per connection, so `fresh()` gives a
 detector for a new connection that shares the weights but hears only its own
 audio. Inference runs behind a lock, one window at a time, with BT_THREADS
-torch threads (default 2) so the machine stays usable.
+torch threads (default 2) so the machine stays usable. The evaluation
+scripts use the same `embed`, `score` and `text_embeddings` methods, so there
+is one code path from audio to probability.
 """
 
 from __future__ import annotations
@@ -20,25 +23,38 @@ from collections import deque
 
 import numpy as np
 
-from .features import WindowFeatures
+from .features import WindowFeatures, rms_db
 
 MODEL_ID = "laion/clap-htsat-unfused"
 # Cry prompts by intensity; their share of the softmax mass is the cry probability
 # and their mix gives a model-based arousal level for the stress estimate.
 LEVELS = (
-    (0.3, ("a baby fussing and whimpering", "a baby whining softly")),
-    (0.65, ("a baby crying", "an infant crying loudly")),
-    (1.0, ("a baby screaming and crying", "a baby screaming hysterically")),
+    (0.3, ("an infant fussing and whimpering", "a newborn baby whining softly")),
+    (0.65, ("an infant crying", "a newborn baby crying loudly")),
+    (1.0, ("an infant screaming and crying", "a newborn baby screaming hysterically")),
 )
 CRY_PROMPTS = tuple(p for _, prompts in LEVELS for p in prompts)
+# Everything a home microphone hears that is not the baby. Cats, laughter,
+# coughing and adult voices need their own prompts or they take the cry mass
+# (research/detection-eval.md).
 OTHER_PROMPTS = (
     "silence", "a quiet room", "people talking", "a television playing",
     "a dog barking", "a cat meowing", "a baby laughing", "a baby babbling happily",
     "music playing", "white noise", "a person coughing", "a door closing",
     "a vacuum cleaner running", "a hair dryer blowing", "an engine running",
     "a washing machine", "rain and wind", "a kettle whistling",
+    "a cat meowing loudly", "a kitten mewing", "a cat yowling", "a person laughing", "a child laughing",
+    "a person coughing and sneezing", "a person breathing heavily", "a person snoring", "an adult crying",
+    "a woman screaming", "a child talking", "a baby cooing", "footsteps", "birds chirping", "a car horn",
+    "a phone ringing", "an alarm beeping", "a toilet flushing", "a blender running", "brushing teeth",
+    "a person drinking", "clapping hands",
 )
 CLAP_SR = 48000
+# Decision threshold on the smoothed cry probability and the level below which
+# a window counts as silence without asking the model; both set from the
+# hoyyu1 evaluation in research/detection-eval.md.
+THRESHOLD = 0.5
+SILENCE_DB = -55.0
 DEFAULT_THREADS = 2
 
 
@@ -82,35 +98,71 @@ class ClapWeights:
                 torch.set_num_threads(torch_threads())
                 processor = ClapProcessor.from_pretrained(MODEL_ID)
                 model = ClapModel.from_pretrained(MODEL_ID).eval().to(self.device)
-                with torch.no_grad():
-                    text = processor(text=list(CRY_PROMPTS + OTHER_PROMPTS), return_tensors="pt", padding=True)
-                    embeds = _tensor(model.get_text_features(**text))
-                self.text_embeds = embeds / embeds.norm(dim=-1, keepdim=True)
+                self.text_embeds = self._text_embeddings(processor, model, CRY_PROMPTS + OTHER_PROMPTS)
                 self.processor, self.model = processor, model
                 self.error = None
             except Exception as exc:  # noqa: BLE001 - any failure here is "detector unavailable"
                 self.error = _describe_load_failure(exc)
                 raise RuntimeError(self.error) from exc
 
-    def score(self, window: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """Audio embedding and prompt probabilities for one 48 kHz window."""
+    @staticmethod
+    def _text_embeddings(processor, model, prompts: tuple[str, ...]):
         import torch
 
+        with torch.no_grad():
+            text = processor(text=list(prompts), return_tensors="pt", padding=True)
+            embeds = _tensor(model.get_text_features(**text))
+        return embeds / embeds.norm(dim=-1, keepdim=True)
+
+    def text_embeddings(self, prompts: tuple[str, ...]):
+        """Unit-norm CLAP text embeddings, one row per prompt."""
+        self.load()
+        with self.lock:
+            return self._text_embeddings(self.processor, self.model, prompts)
+
+    def embed(self, window: np.ndarray) -> np.ndarray:
+        """CLAP audio embedding of one 48 kHz window."""
+        import torch
+
+        self.load()
         with self.lock:
             inputs = self.processor(audio=window, sampling_rate=CLAP_SR, return_tensors="pt")
             with torch.no_grad():
                 audio_embed = _tensor(self.model.get_audio_features(**inputs))
-                embedding = audio_embed.squeeze(0).numpy().copy()
-                audio_embed = audio_embed / audio_embed.norm(dim=-1, keepdim=True)
-                logits = (audio_embed @ self.text_embeds.T) * self.model.logit_scale_a.exp()
-                probs = logits.softmax(dim=-1).squeeze(0).numpy()
-        return embedding, probs
+            return audio_embed.squeeze(0).numpy().copy()
+
+    def score(self, embedding: np.ndarray, text_embeds=None, levels=LEVELS) -> tuple[float, float | None]:
+        """Cry probability and arousal (fuss / cry / scream mix) from an audio embedding.
+
+        `text_embeds` rows must be the level prompts in order, then the other
+        prompts; the default is the shipped prompt set.
+        """
+        import torch
+
+        self.load()
+        text_embeds = self.text_embeds if text_embeds is None else text_embeds
+        audio = torch.as_tensor(np.asarray(embedding, dtype=np.float32))[None, :]
+        audio = audio / audio.norm(dim=-1, keepdim=True)
+        with torch.no_grad():
+            logits = (audio @ text_embeds.T) * self.model.logit_scale_a.exp()
+            probs = logits.softmax(dim=-1).squeeze(0).numpy()
+        n_cry = sum(len(prompts) for _, prompts in levels)
+        cry_mass = float(probs[:n_cry].sum())
+        arousal = None
+        if cry_mass > 1e-6:
+            i = 0
+            weighted = 0.0
+            for weight, prompts in levels:
+                weighted += weight * float(probs[i : i + len(prompts)].sum())
+                i += len(prompts)
+            arousal = weighted / cry_mass
+        return cry_mass, arousal
 
 
 class ClapDetector:
     """Zero-shot cry probability over the last `window_s` seconds of one connection."""
 
-    def __init__(self, window_s: float = 5.0, threshold: float = 0.5, device: str = "cpu",
+    def __init__(self, window_s: float = 5.0, threshold: float = THRESHOLD, device: str = "cpu",
                  weights: ClapWeights | None = None):
         self.window_s = window_s
         self.threshold = threshold
@@ -137,6 +189,20 @@ class ClapDetector:
         """A detector for a new connection: same weights, empty rolling buffer."""
         return ClapDetector(self.window_s, self.threshold, self.device, weights=self.weights)
 
+    def text_embeddings(self, prompts: tuple[str, ...]):
+        return self.weights.text_embeddings(prompts)
+
+    def embed(self, window: np.ndarray, sr: int) -> np.ndarray:
+        """CLAP audio embedding of one window at any sample rate."""
+        from scipy.signal import resample_poly
+
+        if sr != CLAP_SR:
+            window = resample_poly(window, CLAP_SR, sr).astype(np.float32)
+        return self.weights.embed(window)
+
+    def score(self, embedding: np.ndarray, text_embeds=None, levels=LEVELS) -> tuple[float, float | None]:
+        return self.weights.score(embedding, text_embeds, levels)
+
     # --- per-connection state -----------------------------------------------
     def _push(self, audio: np.ndarray, sr: int) -> np.ndarray:
         self._buffer.append(np.asarray(audio, dtype=np.float32))
@@ -151,24 +217,16 @@ class ClapDetector:
         self._push(audio, sr)
 
     def cry_probability(self, audio: np.ndarray, sr: int, feats: WindowFeatures) -> float:
-        from scipy.signal import resample_poly
-
         if not self.weights.ready:
             self.weights.load()
         window = self._push(audio, sr)
-        if feats.rms_db < -55 and len(self._buffer) == 1:
+        if rms_db(window) < SILENCE_DB:
+            self.last_embedding = None
             return 0.0
-        if sr != CLAP_SR:
-            window = resample_poly(window, CLAP_SR, sr).astype(np.float32)
-        self.last_embedding, probs = self.weights.score(window)
-        cry_mass = float(probs[: len(CRY_PROMPTS)].sum())
-        if cry_mass > 1e-6:
-            i = 0
-            weighted = 0.0
-            for weight, prompts in LEVELS:
-                weighted += weight * float(probs[i : i + len(prompts)].sum())
-                i += len(prompts)
-            self.last_arousal = weighted / cry_mass
+        self.last_embedding = self.embed(window, sr)
+        cry_mass, arousal = self.score(self.last_embedding)
+        if arousal is not None:
+            self.last_arousal = arousal
         return cry_mass
 
 
