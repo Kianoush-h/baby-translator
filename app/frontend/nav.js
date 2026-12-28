@@ -204,8 +204,10 @@
     if (e.key === "Escape" && sheet && !sheet.hidden) { e.preventDefault(); closeSheet(); }
     // Keep the tab key inside the open sheet.
     if (e.key === "Tab" && sheet && !sheet.hidden) {
-      const focusable = Array.from(sheet.querySelectorAll("button:not([hidden]):not(:disabled), [href], input:not([disabled]), summary, [tabindex]:not([tabindex='-1'])"))
-        .filter((n) => n.offsetParent !== null);
+      // Only HTML controls that are shown: the sheet is position fixed, so offsetParent is no test, and
+      // <use href> inside the icons must not count as links.
+      const focusable = Array.from(sheet.querySelectorAll("button:not(:disabled), a[href], input:not([disabled]), summary, [tabindex]:not([tabindex='-1'])"))
+        .filter((n) => n instanceof HTMLElement && !n.closest("[hidden]") && n.getClientRects().length > 0);
       if (!focusable.length) return;
       const first = focusable[0], last = focusable[focusable.length - 1];
       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
